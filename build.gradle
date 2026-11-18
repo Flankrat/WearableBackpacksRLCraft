@@ -14,6 +14,14 @@ base {
 // Minecraft 1.20.1 runs on Java 17
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
+// Dev-only GameTests live in their own source set so they never end up in the shipped jar
+sourceSets {
+    gametest {
+        compileClasspath += main.output + main.compileClasspath
+        runtimeClasspath += main.output + main.runtimeClasspath
+    }
+}
+
 minecraft {
     mappings channel: mapping_channel, version: mapping_version
     copyIdeResources = true
@@ -38,6 +46,26 @@ minecraft {
         server {
             args '--nogui'
         }
+        // ./gradlew runClientTest (needs a display, e.g. xvfb-run): builds a scene and saves run/screenshots/wbtest_*.png
+        clientTest {
+            parent runs.client
+            property 'wearablebackpacks.screenshotHarness', 'true'
+            args '--width', '1280', '--height', '720'
+            mods {
+                "${mod_id}" {
+                    source sourceSets.gametest
+                }
+            }
+        }
+        // ./gradlew runGameTestServer: runs every wearablebackpacks GameTest, then exits (non-zero on failures)
+        gameTestServer {
+            property 'forge.enabledGameTestNamespaces', mod_id
+            mods {
+                "${mod_id}" {
+                    source sourceSets.gametest
+                }
+            }
+        }
     }
 }
 
@@ -48,6 +76,13 @@ repositories {
         name = 'Illusive Soulworks maven'
         url = 'https://maven.theillusivec4.top/'
     }
+}
+
+configurations {
+    // The GameTests see the same Minecraft and Curios as the mod itself
+    gametestImplementation.extendsFrom implementation
+    gametestCompileOnly.extendsFrom compileOnly
+    gametestRuntimeOnly.extendsFrom runtimeOnly
 }
 
 dependencies {

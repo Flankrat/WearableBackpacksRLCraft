@@ -55,6 +55,31 @@ opened, and it's worn on your back where other players can get into it.
 `./gradlew build` (Java 17). The jar ends up in `build/libs/`. Curios comes from
 `https://maven.theillusivec4.top/`.
 
+## Testing
+
+Dev-only tests live in `src/gametest/` and are never packed into the release jar.
+
+- `./gradlew runGameTestServer` runs 13 GameTests and exits non-zero if any fail. They cover:
+  - placing from hand
+  - opening and closing (lid users)
+  - sneak-break to equip into the Curios back slot
+  - sneak + right click to take it off
+  - a full back slot
+  - death placement, and keepInventory
+  - opening from behind but not from the front
+  - Encumbered
+  - contents dropping if the backpack vanishes from the slot
+  - explosion protection on death backpacks
+  - crafting, dyeing and cauldron washing
+  - mobs spawning with loot-filled backpacks
+- `./gradlew runClientTest` needs a display (e.g. `xvfb-run -a ./gradlew runClientTest`). It builds a flat
+  world with:
+  - placed backpacks (one with its lid open)
+  - zombies, a baby zombie and a skeleton wearing backpacks
+  - the player wearing and holding one
+
+  It saves screenshots to `run/screenshots/wbtest_*.png`, then quits.
+
 ## License
 
 [MIT](LICENSE), like the original. Feel free to redistribute, include in modpacks, modify and fork.
