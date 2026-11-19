@@ -45,7 +45,7 @@ import net.mcft.copy.backpacks.misc.BackpackSize;
 import net.mcft.copy.backpacks.misc.util.WorldUtils;
 
 /** The backpack item. Dyeable like leather armor (vanilla's armor dye recipe
- *  and cauldron washing both work with it), worn in the Curios back slot. */
+ *  and cauldron washing both work with it), worn in the Curios body slot. */
 public class ItemBackpack extends Item implements IBackpackType, DyeableLeatherItem, ICurioItem {
 
 	/** Same brown as leather armor (DyeableLeatherItem's default color). */

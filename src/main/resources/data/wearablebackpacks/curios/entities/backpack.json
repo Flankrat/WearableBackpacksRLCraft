@@ -1,4 +1,4 @@
 {
   "entities": ["player"],
-  "slots": ["back"]
+  "slots": ["body"]
 }

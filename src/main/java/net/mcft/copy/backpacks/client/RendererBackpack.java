@@ -202,9 +202,9 @@ public final class RendererBackpack {
 			BackpackEntityEntry entry = BackpackRegistry.getEntityEntry(entity);
 			RenderOptions renderOptions = (entry != null) ? entry.renderOptions : null;
 			if (renderOptions == null) return;
-			// Respect the Curios "hide this slot" toggle for backpacks in the back slot.
+			// Respect the Curios "hide this slot" toggle for backpacks in the body slot.
 			if ((entity instanceof Player player) && (backpack instanceof BackpackCapability cap)
-			    && cap.stack.isEmpty() && !CuriosCompat.isBackSlotVisible(player)) return;
+			    && cap.stack.isEmpty() && !CuriosCompat.isBackpackSlotVisible(player)) return;
 
 			pose.pushPose();
 

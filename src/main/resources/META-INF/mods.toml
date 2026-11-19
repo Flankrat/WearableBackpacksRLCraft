@@ -26,7 +26,7 @@ description='''${mod_description}'''
     ordering="NONE"
     side="BOTH"
 
-# Worn backpacks go in the Curios back slot (1.12.2: the Baubles body slot, also required)
+# Worn backpacks go in the Curios body slot (same as the 1.12.2 Baubles body slot)
 [[dependencies.${mod_id}]]
     modId="curios"
     mandatory=true

@@ -1,7 +1,7 @@
 {
   "block.wearablebackpacks.backpack": "Backpack",
   "chat.wearablebackpacks.cantEquip": "You already have a backpack equipped.",
-  "chat.wearablebackpacks.cantEquip.curio": "You can't equip a backpack while something is in your back slot.",
+  "chat.wearablebackpacks.cantEquip.curio": "You can't equip a backpack while something is in your body slot.",
   "config.wearablebackpacks.cosmetic.enchantEffectOpacity": "Enchant Effect Opacity",
   "config.wearablebackpacks.cosmetic.enchantEffectOpacity.tooltip": "Controls the opacity / visibility of the enchantment effect on equipped and placed backpacks, if present.",
   "config.wearablebackpacks.effect.doEffect": "Apply Potion Effect",
@@ -29,7 +29,7 @@
   "config.wearablebackpacks.general.ignoreCancellation": "Backpack Ignore Cancellation",
   "config.wearablebackpacks.general.ignoreCancellation.tooltip": "Should backpack placement and breaking attempt to ignore event cancellation? (Patches Lycanite's boss arena voiding backpacks)",
   "config.wearablebackpacks.server.equipAsCurio": "Equip as a Curio",
-  "config.wearablebackpacks.server.equipAsCurio.tooltip": "Whether or not the backpack should be equipped in the Curios back slot.",
+  "config.wearablebackpacks.server.equipAsCurio.tooltip": "Whether or not the backpack should be equipped in the Curios body slot.",
   "config.wearablebackpacks.size.sizeColumn": "Backpack Size Column",
   "config.wearablebackpacks.size.sizeColumn.tooltip": "Column size of a normal backpack. Does not affect placed or equipped backpacks until turned back into an item.",
   "config.wearablebackpacks.size.sizeRow": "Backpack Size Row",

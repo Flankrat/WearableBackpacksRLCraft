@@ -10,50 +10,51 @@ import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 
 /** Every Curios call the mod makes goes through here.
  *  <p>
- *  1.20.1 port: replaces the 1.12.2 mod's Baubles "body" slot. Worn backpacks
- *  go in the first Curios "back" slot. Players get that slot from this mod's
+ *  1.20.1 port: worn backpacks go in the first Curios "body" slot, the same
+ *  slot the 1.12.2 mod used in Baubles, so they share it with other body items.
+ *  Players get that slot from this mod's
  *  data/wearablebackpacks/curios/entities/backpack.json, and the backpack is
- *  allowed in it through the curios:back item tag. */
+ *  allowed in it through the curios:body item tag. */
 public final class CuriosCompat {
 
 	private CuriosCompat() {  }
 
 	/** The Curios slot type backpacks are worn in. */
-	public static final String SLOT = "back";
+	public static final String SLOT = "body";
 
-	/** Returns the player's back slot stacks, if the player has that slot. */
-	private static Optional<IDynamicStackHandler> getBackStacks(Player player) {
+	/** Returns the player's body slot stacks, if the player has that slot. */
+	private static Optional<IDynamicStackHandler> getSlotStacks(Player player) {
 		return CuriosApi.getCuriosInventory(player).resolve()
 			.flatMap(handler -> handler.getStacksHandler(SLOT))
 			.map(ICurioStacksHandler::getStacks)
 			.filter(stacks -> stacks.getSlots() > 0);
 	}
 
-	/** Returns if the player has a back slot. */
-	public static boolean hasBackSlot(Player player) {
-		return getBackStacks(player).isPresent();
+	/** Returns if the player has a body slot. */
+	public static boolean hasBackpackSlot(Player player) {
+		return getSlotStacks(player).isPresent();
 	}
 
-	/** Returns the item in the player's back slot (EMPTY if none or no slot). */
-	public static ItemStack getBackSlotStack(Player player) {
-		return getBackStacks(player).map(stacks -> stacks.getStackInSlot(0)).orElse(ItemStack.EMPTY);
+	/** Returns the item in the player's body slot (EMPTY if none or no slot). */
+	public static ItemStack getBackpackSlotStack(Player player) {
+		return getSlotStacks(player).map(stacks -> stacks.getStackInSlot(0)).orElse(ItemStack.EMPTY);
 	}
 
-	/** Returns if the player has a back slot and nothing is in it. */
-	public static boolean isBackSlotEmpty(Player player) {
-		return getBackStacks(player).map(stacks -> stacks.getStackInSlot(0).isEmpty()).orElse(false);
+	/** Returns if the player has a body slot and nothing is in it. */
+	public static boolean isBackpackSlotEmpty(Player player) {
+		return getSlotStacks(player).map(stacks -> stacks.getStackInSlot(0).isEmpty()).orElse(false);
 	}
 
-	/** Puts a stack in the player's back slot. Returns false if the player has no back slot.
+	/** Puts a stack in the player's body slot. Returns false if the player has no body slot.
 	 *  Curios notices the change on its next tick and syncs it to everyone. */
-	public static boolean setBackSlotStack(Player player, ItemStack stack) {
-		Optional<IDynamicStackHandler> stacks = getBackStacks(player);
+	public static boolean setBackpackSlotStack(Player player, ItemStack stack) {
+		Optional<IDynamicStackHandler> stacks = getSlotStacks(player);
 		stacks.ifPresent(s -> s.setStackInSlot(0, stack));
 		return stacks.isPresent();
 	}
 
-	/** Returns false if the player turned off rendering for their back slot in the Curios screen. */
-	public static boolean isBackSlotVisible(Player player) {
+	/** Returns false if the player turned off rendering for their body slot in the Curios screen. */
+	public static boolean isBackpackSlotVisible(Player player) {
 		return CuriosApi.getCuriosInventory(player).resolve()
 			.flatMap(handler -> handler.getStacksHandler(SLOT))
 			.map(handler -> handler.getRenders().isEmpty() || handler.getRenders().get(0))

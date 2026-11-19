@@ -26,7 +26,7 @@ import net.mcft.copy.backpacks.network.MessageBackpackUpdate;
 /** Concrete implementation of the IBackpack capability, used for entities.
  *  <p>
  *  The backpack's contents (data) always live here, on the wearer. The backpack
- *  item itself is either in the player's Curios back slot, or (for mobs, or with
+ *  item itself is either in the player's Curios body slot, or (for mobs, or with
  *  "Equip Backpack as Curio" off) in this capability's hidden stack. */
 public class BackpackCapability implements IBackpack {
 
@@ -57,10 +57,10 @@ public class BackpackCapability implements IBackpack {
 
 	public BackpackCapability(LivingEntity entity) { this.entity = entity; }
 
-	/** Returns the backpack in the player's Curios back slot (EMPTY if none or not a player). */
+	/** Returns the backpack in the player's Curios body slot (EMPTY if none or not a player). */
 	private ItemStack getCurioStack() {
 		if (!(entity instanceof Player player)) return ItemStack.EMPTY;
-		ItemStack curio = CuriosCompat.getBackSlotStack(player);
+		ItemStack curio = CuriosCompat.getBackpackSlotStack(player);
 		return (BackpackHelper.getBackpackType(curio) != null) ? curio : ItemStack.EMPTY;
 	}
 
@@ -84,7 +84,7 @@ public class BackpackCapability implements IBackpack {
 		boolean useCurio = (entity instanceof Player)
 			&& (!value.isEmpty() ? ModConfig.equipAsCurio() : isCurio());
 
-		if (useCurio && CuriosCompat.setBackSlotStack((Player)entity, value)) {
+		if (useCurio && CuriosCompat.setBackpackSlotStack((Player)entity, value)) {
 			stack = ItemStack.EMPTY;
 			lastType = BackpackHelper.getBackpackType(value);
 		} else {
