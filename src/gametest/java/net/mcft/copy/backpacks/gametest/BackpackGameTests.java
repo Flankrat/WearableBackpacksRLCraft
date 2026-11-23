@@ -160,7 +160,7 @@ public class BackpackGameTests {
 		helper.succeed();
 	}
 
-	/** Breaking a placed backpack while sneaking puts it in the Curios body slot, contents and all. */
+	/** Breaking a placed backpack while sneaking puts it in the Curios back slot, contents and all. */
 	@GameTest(template = PLATFORM)
 	public static void equipBySneakBreak(GameTestHelper helper) {
 		ServerPlayer player = player(helper, 2, 4, 0);
@@ -172,7 +172,7 @@ public class BackpackGameTests {
 		helper.assertBlockPresent(BackpacksContent.BACKPACK_BLOCK.get(), pos);
 		player.gameMode.destroyBlock(helper.absolutePos(pos));
 		helper.assertBlockNotPresent(BackpacksContent.BACKPACK_BLOCK.get(), pos);
-		helper.assertTrue(CuriosCompat.getBackpackSlotStack(player).is(BackpacksContent.BACKPACK.get()), "backpack should be in the body slot");
+		helper.assertTrue(CuriosCompat.getBackpackSlotStack(player).is(BackpacksContent.BACKPACK.get()), "backpack should be in the back slot");
 		helper.assertTrue(diamonds(BackpackHelper.getBackpack(player)) == 5, "contents should move to the wearer");
 		helper.assertTrue(items(helper).isEmpty(), "nothing should drop when equipping, found " + items(helper));
 		cleanup(helper, player);
@@ -184,28 +184,28 @@ public class BackpackGameTests {
 	public static void unequipBySneakRightClick(GameTestHelper helper) {
 		ServerPlayer player = player(helper, 2, 4, 0);
 		equipWithDiamonds(player);
-		helper.assertTrue(CuriosCompat.getBackpackSlotStack(player).is(BackpacksContent.BACKPACK.get()), "setup: body slot");
+		helper.assertTrue(CuriosCompat.getBackpackSlotStack(player).is(BackpacksContent.BACKPACK.get()), "setup: back slot");
 		player.setShiftKeyDown(true);
 		player.gameMode.useItemOn(player, helper.getLevel(), ItemStack.EMPTY, InteractionHand.MAIN_HAND, floorHit(helper, 5, 4));
 		BlockPos pos = new BlockPos(5, ABOVE, 4);
 		helper.assertBlockPresent(BackpacksContent.BACKPACK_BLOCK.get(), pos);
 		helper.assertTrue(diamonds((TileEntityBackpack)helper.getBlockEntity(pos)) == 5, "placed backpack should keep the contents");
-		helper.assertTrue(CuriosCompat.getBackpackSlotStack(player).isEmpty(), "body slot should be empty");
+		helper.assertTrue(CuriosCompat.getBackpackSlotStack(player).isEmpty(), "back slot should be empty");
 		helper.assertTrue(BackpackHelper.getBackpackCapability(player).getData() == null, "wearer should no longer hold the contents");
 		cleanup(helper, player);
 		helper.succeed();
 	}
 
-	/** With something else in the body slot, sneak-breaking just breaks the backpack and drops everything. */
+	/** With something else in the back slot, sneak-breaking just breaks the backpack and drops everything. */
 	@GameTest(template = PLATFORM)
-	public static void bodySlotTakenDropsInstead(GameTestHelper helper) {
+	public static void backSlotTakenDropsInstead(GameTestHelper helper) {
 		ServerPlayer player = player(helper, 2, 4, 0);
 		equipWithDiamonds(player);
 		player.setShiftKeyDown(true);
 		player.gameMode.useItemOn(player, helper.getLevel(), ItemStack.EMPTY, InteractionHand.MAIN_HAND, floorHit(helper, 4, 4));
 		CuriosCompat.setBackpackSlotStack(player, new ItemStack(Items.ELYTRA));
 		player.gameMode.destroyBlock(helper.absolutePos(new BlockPos(4, ABOVE, 4)));
-		helper.assertTrue(CuriosCompat.getBackpackSlotStack(player).is(Items.ELYTRA), "elytra should stay in the body slot");
+		helper.assertTrue(CuriosCompat.getBackpackSlotStack(player).is(Items.ELYTRA), "elytra should stay in the back slot");
 		List<ItemEntity> drops = items(helper);
 		helper.assertTrue(drops.stream().anyMatch(i -> i.getItem().is(BackpacksContent.BACKPACK.get())), "backpack item should drop");
 		helper.assertTrue(drops.stream().anyMatch(i -> i.getItem().is(Items.DIAMOND) && i.getItem().getCount() == 5), "contents should drop");
@@ -213,7 +213,7 @@ public class BackpackGameTests {
 		helper.succeed();
 	}
 
-	/** Dying places the backpack as a block nearby with its contents, and clears the body slot. */
+	/** Dying places the backpack as a block nearby with its contents, and clears the back slot. */
 	@GameTest(template = PLATFORM)
 	public static void deathPlacesBackpack(GameTestHelper helper) {
 		ServerPlayer player = player(helper, 4, 4, 0);
@@ -222,7 +222,7 @@ public class BackpackGameTests {
 		TileEntityBackpack placed = findPlaced(helper);
 		helper.assertTrue(placed != null, "backpack should be placed near the body");
 		helper.assertTrue(diamonds(placed) == 5, "placed backpack should keep the contents");
-		helper.assertTrue(CuriosCompat.getBackpackSlotStack(player).isEmpty(), "body slot should be cleared so Curios doesn't drop it too");
+		helper.assertTrue(CuriosCompat.getBackpackSlotStack(player).isEmpty(), "back slot should be cleared so Curios doesn't drop it too");
 		helper.assertTrue(items(helper).stream().noneMatch(i -> i.getItem().is(BackpacksContent.BACKPACK.get())), "no backpack item should drop");
 		cleanup(helper, player);
 		helper.succeed();
@@ -275,7 +275,7 @@ public class BackpackGameTests {
 		helper.succeed();
 	}
 
-	/** If the backpack vanishes from the body slot by other means, its contents drop instead of being lost. */
+	/** If the backpack vanishes from the back slot by other means, its contents drop instead of being lost. */
 	@GameTest(template = PLATFORM)
 	public static void faultyRemovalDropsContents(GameTestHelper helper) {
 		ServerPlayer player = player(helper, 4, 4, 0);

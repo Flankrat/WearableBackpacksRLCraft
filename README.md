@@ -11,8 +11,8 @@ opened, and it's worn on your back where other players can get into it.
 
 - **Craft** a backpack from leather, a gold ingot and wool (same recipe as 1.12.2).
 - **Place** it by right clicking the top of a block, then right click it to open it.
-- **Wear** it by breaking the placed backpack while sneaking. It goes in the Curios **body** slot,
-  so your chest armor stays free (1.12.2: the Baubles body slot).
+- **Wear** it by breaking the placed backpack while sneaking. It goes in the Curios **back** slot,
+  so your chest armor and body slot stay free (1.12.2: the Baubles body slot).
 - **Take it off** by sneaking and right clicking the ground with an empty hand.
 - **Share** it: other players can open your backpack by right clicking your back.
 - **Die** and the backpack places itself down near where you died, contents and all, and can't be
@@ -25,8 +25,9 @@ opened, and it's worn on your back where other players can get into it.
 
 ## Differences from 1.12.2
 
-- Curios **body** slot instead of the Baubles body slot (same slot, so a worn backpack still blocks
-  other body items like in 1.12.2). The mod gives players that slot itself
+- Curios **back** slot instead of the Baubles body slot, so a worn backpack no longer blocks other
+  body items. Any item Curios allows in every slot (the `curios:curio` tag) also fits the back slot.
+  The mod gives players that slot itself
   (`data/wearablebackpacks/curios/entities/backpack.json`).
 - Settings are Forge configs. Gameplay is in `serverconfig/wearablebackpacks-server.toml` (per world,
   synced to players), the mob lists in `config/wearablebackpacks-common.toml`, and the glint setting in
@@ -63,9 +64,9 @@ Dev-only tests live in `src/gametest/` and are never packed into the release jar
 - `./gradlew runGameTestServer` runs 13 GameTests and exits non-zero if any fail. They cover:
   - placing from hand
   - opening and closing (lid users)
-  - sneak-break to equip into the Curios body slot
+  - sneak-break to equip into the Curios back slot
   - sneak + right click to take it off
-  - a full body slot
+  - a full back slot
   - death placement, and keepInventory
   - opening from behind but not from the front
   - Encumbered

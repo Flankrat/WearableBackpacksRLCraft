@@ -68,11 +68,11 @@ public final class BackpackHelper {
 
 	/** Returns if the entity can equip a backpack right now.
 	 *  Requires the entity to be able to wear backpacks, not currently have a backpack equipped, and
-	 *  if "Equip Backpack as Curio" is on and the entity is a player, an empty Curios body slot. */
+	 *  if "Equip Backpack as Curio" is on and the entity is a player, an empty Curios back slot. */
 	public static boolean canEquipBackpack(LivingEntity entity) {
 		return (getBackpackCapability(entity) != null) // Has backpack capability
 			&& (getBackpack(entity) == null)           // Does not have a backpack
-			// If equipping as curio and a player, the body slot must exist and be empty.
+			// If equipping as curio and a player, the back slot must exist and be empty.
 			&& !(ModConfig.equipAsCurio() && (entity instanceof Player player) && !CuriosCompat.isBackpackSlotEmpty(player));
 	}
 
