@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -136,7 +137,9 @@ public final class BackpackHelper {
 
 		Block block = BackpacksContent.BACKPACK_BLOCK.get();
 		BlockState state = block.defaultBlockState()
-			.setValue(BlockBackpack.FACING, (entity != null) ? entity.getDirection() : Direction.NORTH);
+			.setValue(BlockBackpack.FACING, (entity != null) ? entity.getDirection() : Direction.NORTH)
+			// Placed into a water source (only happens on death): keep the water as a waterlogged backpack.
+			.setValue(BlockBackpack.WATERLOGGED, level.getFluidState(pos).getType() == Fluids.WATER);
 		if (!level.getBlockState(pos).canBeReplaced()) return false;
 		if (!ignoreEntities && !level.isUnobstructed(state, pos, CollisionContext.empty())) return false;
 

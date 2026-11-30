@@ -13,11 +13,13 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.SimpleWaterloggedBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
@@ -25,7 +27,11 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.BlockHitResult;
@@ -42,10 +48,14 @@ import net.mcft.copy.backpacks.misc.util.WorldUtils;
 
 /** A placed backpack. The block itself is invisible; TileEntityBackpack holds
  *  the backpack and its renderer draws it (with the opening lid). */
-public class BlockBackpack extends BaseEntityBlock {
+public class BlockBackpack extends BaseEntityBlock implements SimpleWaterloggedBlock {
 
 	/** Which way the backpack faces. 1.12.2 kept this on the tile entity; here it's a block state. */
 	public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
+	/** Whether the backpack sits in a water source (like a waterlogged chest). 1.12.2 couldn't do this,
+	 *  so a backpack placed in water on death deleted the water block; now the water stays around it,
+	 *  and when the backpack is broken or picked up, the water source is left behind. */
+	public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
 
 	/** Number of ticks a backpack will be resistant
 	 *  to explosions for after being placed on death. */
@@ -62,17 +72,33 @@ public class BlockBackpack extends BaseEntityBlock {
 			.sound(SoundType.SNOW)
 			.noOcclusion()
 			.pushReaction(PushReaction.BLOCK));
-		registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+		registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(WATERLOGGED, false));
 	}
 
 	@Override
 	protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-		builder.add(FACING);
+		builder.add(FACING, WATERLOGGED);
 	}
 
 	@Override
 	public BlockState getStateForPlacement(BlockPlaceContext context) {
-		return defaultBlockState().setValue(FACING, context.getHorizontalDirection());
+		return defaultBlockState().setValue(FACING, context.getHorizontalDirection())
+			.setValue(WATERLOGGED, context.getLevel().getFluidState(context.getClickedPos()).getType() == Fluids.WATER);
+	}
+
+	/** A waterlogged backpack holds a water source (same as vanilla's waterloggable blocks). */
+	@Override
+	public FluidState getFluidState(BlockState state) {
+		return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+	}
+
+	/** Lets the water in a waterlogged backpack flow into neighbours that change (same as vanilla). */
+	@Override
+	public BlockState updateShape(BlockState state, Direction direction, BlockState neighborState,
+	                              LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
+		if (state.getValue(WATERLOGGED))
+			level.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
+		return super.updateShape(state, direction, neighborState, level, pos, neighborPos);
 	}
 
 	@Override

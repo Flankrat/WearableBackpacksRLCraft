@@ -6,7 +6,6 @@ import java.util.Iterator;
 import java.util.List;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -242,12 +241,45 @@ public final class CommonEvents {
 		if (WorldUtils.shouldKeepItem(entity)) return;
 
 		// Attempt to place the backpack as a block instead of dropping the items.
-		// First look for a dry spot on solid ground nearby. Only if there's none (deep water, lava,
-		// the void...) fall back to 1.12.2's rule of any replaceable spot, which can leave the backpack
-		// floating or inside a fluid, but still keeps the contents together instead of scattering them.
-		if (ModConfig.dropAsBlockOnDeath()
-		    && (placeOnDeath(entity, backpack, level, true) || placeOnDeath(entity, backpack, level, false)))
-			return;
+		if (ModConfig.dropAsBlockOnDeath()) {
+
+			List<BlockCoord> coords = new ArrayList<>();
+			for (int x = -2; x <= 2; x++)
+				for (int z = -2; z <= 2; z++)
+					coords.add(new BlockCoord(entity, x, z));
+
+			// Try to place the backpack on the ground nearby,
+			// or look for a ground above or below to place it.
+			coords.sort(Comparator.comparingDouble(c -> c.distance));
+			boolean mayDespawn = backpack.mayDespawn;
+			while (!coords.isEmpty()) {
+				Iterator<BlockCoord> iter = coords.iterator();
+				while (iter.hasNext()) {
+					BlockCoord coord = iter.next();
+					BlockPos pos = coord.pos();
+					// Attempt to place and unequip the backpack at
+					// this coordinate. If successful, we're done here.
+					// In the air, it first falls down to where it would land (see landingSpot).
+					BlockPos landing = landingSpot(level, pos);
+					if (!landing.equals(pos) && BackpackHelper.placeBackpack(level, landing, backpack.getStack(), entity, true)) {
+						if (level.getBlockEntity(landing) instanceof TileEntityBackpack placed)
+							placed.setPlacedOnDeath(mayDespawn);
+						return;
+					}
+					if (BackpackHelper.placeBackpack(level, pos, backpack.getStack(), entity, true)) {
+						if (level.getBlockEntity(pos) instanceof TileEntityBackpack placed)
+							placed.setPlacedOnDeath(mayDespawn);
+						return;
+					}
+					boolean replaceable = level.getBlockState(pos).canBeReplaced();
+					coord.y += (replaceable ? -1 : 1);
+					coord.moved += (replaceable ? 1 : 5);
+					if ((coord.y <= level.getMinBuildHeight()) || (coord.y >= level.getMaxBuildHeight()) ||
+					    (coord.moved > 24 - coord.distance * 4)) iter.remove();
+				}
+			}
+
+		}
 
 		// In the case of regular backpacks, this causes their contents to be dropped.
 		backpack.getBackpackType().onDeath(entity, backpack);
@@ -258,49 +290,22 @@ public final class CommonEvents {
 		BackpackHelper.setEquippedBackpack(entity, ItemStack.EMPTY, null);
 	}
 
-	/** Tries to place a dying entity's backpack near it, moving down through replaceable blocks
-	 *  (air, water, grass...) and up out of solid ones, starting with the closest spots.
-	 *  @param needGround If true, only places on a dry spot with a sturdy block below. If false,
-	 *                    any replaceable spot will do (what 1.12.2 did). Returns true if placed. */
-	private static boolean placeOnDeath(LivingEntity entity, BackpackCapability backpack, Level level, boolean needGround) {
-		List<BlockCoord> coords = new ArrayList<>();
-		for (int x = -2; x <= 2; x++)
-			for (int z = -2; z <= 2; z++)
-				coords.add(new BlockCoord(entity, x, z));
-
-		// Try to place the backpack on the ground nearby,
-		// or look for a ground above or below to place it.
-		coords.sort(Comparator.comparingDouble(c -> c.distance));
-		boolean mayDespawn = backpack.mayDespawn;
-		while (!coords.isEmpty()) {
-			Iterator<BlockCoord> iter = coords.iterator();
-			while (iter.hasNext()) {
-				BlockCoord coord = iter.next();
-				BlockPos pos = coord.pos();
-				// Attempt to place and unequip the backpack at
-				// this coordinate. If successful, we're done here.
-				if ((!needGround || isDryGround(level, pos))
-				    && BackpackHelper.placeBackpack(level, pos, backpack.getStack(), entity, true)) {
-					if (level.getBlockEntity(pos) instanceof TileEntityBackpack placed)
-						placed.setPlacedOnDeath(mayDespawn);
-					return true;
-				}
-				boolean replaceable = level.getBlockState(pos).canBeReplaced();
-				coord.y += (replaceable ? -1 : 1);
-				coord.moved += (replaceable ? 1 : 5);
-				if ((coord.y <= level.getMinBuildHeight()) || (coord.y >= level.getMaxBuildHeight()) ||
-				    (coord.moved > 24 - coord.distance * 4)) iter.remove();
-			}
+	/** Where a backpack placed at `pos` would come to rest if it fell: through air and other
+	 *  replaceable blocks without fluid (tall grass, snow layers...) down to the first solid block.
+	 *  If it reaches a fluid on the way, it stops in that top fluid block, floating at the surface
+	 *  (a waterlogged backpack in water). Returns `pos` itself if it's in a fluid already, sits on
+	 *  something solid, or has nothing below it to land on (the void), so then it stays where its
+	 *  owner died, as in 1.12.2. */
+	private static BlockPos landingSpot(Level level, BlockPos pos) {
+		if (!level.getFluidState(pos).isEmpty()) return pos; // died in water or lava: 1.12.2 placement
+		BlockPos current = pos;
+		while (current.getY() - 1 > level.getMinBuildHeight()) {
+			BlockPos below = current.below();
+			if (!level.getFluidState(below).isEmpty()) return below; // hit the surface of a fluid: float there
+			if (!level.getBlockState(below).canBeReplaced()) return current; // landed on solid ground
+			current = below; // still falling
 		}
-		return false;
-	}
-
-	/** A spot a placed backpack would be happy at: no fluid there, and a sturdy top face below it
-	 *  (the same rules as placing one by hand, see ItemBackpack.placementPos). */
-	private static boolean isDryGround(Level level, BlockPos pos) {
-		BlockPos below = pos.below();
-		return level.getFluidState(pos).isEmpty()
-			&& level.getBlockState(below).isFaceSturdy(level, below, Direction.UP);
+		return pos; // nothing to land on
 	}
 
 	/** A spot near a dying entity to try placing its backpack at. */
