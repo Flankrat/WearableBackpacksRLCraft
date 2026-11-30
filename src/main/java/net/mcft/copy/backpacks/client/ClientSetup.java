@@ -51,6 +51,7 @@ public final class ClientSetup {
 
 	private static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
 		event.registerBlockEntityRenderer(BackpacksContent.BACKPACK_BLOCK_ENTITY.get(), RendererBackpack.BlockEntity::new);
+		event.registerEntityRenderer(BackpacksContent.FALLING_BACKPACK.get(), RendererBackpack.Falling::new);
 	}
 
 	/** Adds the backpack layer to player renderers and to every living entity's renderer

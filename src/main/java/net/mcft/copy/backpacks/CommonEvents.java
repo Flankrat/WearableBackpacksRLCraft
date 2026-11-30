@@ -6,6 +6,7 @@ import java.util.Iterator;
 import java.util.List;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -35,6 +36,7 @@ import net.mcft.copy.backpacks.api.IBackpackType;
 import net.mcft.copy.backpacks.block.entity.TileEntityBackpack;
 import net.mcft.copy.backpacks.config.ModConfig;
 import net.mcft.copy.backpacks.effect.EncumberedEffect;
+import net.mcft.copy.backpacks.entity.EntityFallingBackpack;
 import net.mcft.copy.backpacks.item.ItemBackpack;
 import net.mcft.copy.backpacks.misc.BackpackCapability;
 import net.mcft.copy.backpacks.misc.util.WorldUtils;
@@ -259,22 +261,16 @@ public final class CommonEvents {
 					BlockPos pos = coord.pos();
 					// Attempt to place and unequip the backpack at
 					// this coordinate. If successful, we're done here.
-					// In the air, it first falls down to where it would land (see landingSpot).
-					// With nothing to land on (the void), the "voidBehavior" config decides.
+					// In the air, it falls (as an EntityFallingBackpack) and becomes a placed backpack
+					// where it lands. With nothing to land on (the void), "voidBehavior" decides:
+					// FLOAT places it right here; BOTTOM and FALL let it fall (see the entity).
 					BlockPos landing = landingSpot(level, pos);
-					ModConfig.VoidBehavior overVoid = (landing == null) ? ModConfig.voidBehavior() : null;
-					if (overVoid == ModConfig.VoidBehavior.BOTTOM)
-						landing = new BlockPos(pos.getX(), level.getMinBuildHeight(), pos.getZ()); // on top of the void
-					if ((landing != null) && !landing.equals(pos)
-					    && BackpackHelper.placeBackpack(level, landing, backpack.getStack(), entity, true)) {
-						if (level.getBlockEntity(landing) instanceof TileEntityBackpack placed)
-							placed.setPlacedOnDeath(mayDespawn);
+					boolean falls = (landing == null) ? (ModConfig.voidBehavior() != ModConfig.VoidBehavior.FLOAT) : !landing.equals(pos);
+					if (falls && mayPlaceAt(entity, pos, backpack.getStack())) {
+						startFalling(level, pos, entity, backpack, mayDespawn);
 						return;
 					}
-					// FALL: don't place it here. If no spot nearby has ground either, the contents
-					// and the backpack drop as items below, and fall into the void.
-					if ((overVoid != ModConfig.VoidBehavior.FALL)
-					    && BackpackHelper.placeBackpack(level, pos, backpack.getStack(), entity, true)) {
+					if (!falls && BackpackHelper.placeBackpack(level, pos, backpack.getStack(), entity, true)) {
 						if (level.getBlockEntity(pos) instanceof TileEntityBackpack placed)
 							placed.setPlacedOnDeath(mayDespawn);
 						return;
@@ -298,23 +294,39 @@ public final class CommonEvents {
 		BackpackHelper.setEquippedBackpack(entity, ItemStack.EMPTY, null);
 	}
 
-	/** Where a backpack placed at `pos` would come to rest if it fell: through air and other
-	 *  replaceable blocks without fluid (tall grass, snow layers...) down to the first solid block.
-	 *  If it reaches a fluid on the way, it stops in that top fluid block, floating at the surface
-	 *  (a waterlogged backpack in water). Returns `pos` itself if it's in a fluid already or sits on
-	 *  something solid, and null if there's nothing below it down to the bottom of the world (the
-	 *  void; the "voidBehavior" config then decides what happens). */
+	/** Where a backpack at `pos` would come to rest if it fell: through air and other replaceable
+	 *  blocks without fluid (tall grass, snow layers...) down to the first solid block, or into the
+	 *  top block of a fluid it reaches. Returns `pos` itself if it's in a fluid already, sits on
+	 *  something solid, or can't be placed there anyway (not replaceable), and null if there's
+	 *  nothing below it down to the bottom of the world (the void). */
 	private static BlockPos landingSpot(Level level, BlockPos pos) {
+		if (!level.getBlockState(pos).canBeReplaced()) return pos; // placing here fails anyway
 		if (!level.getFluidState(pos).isEmpty()) return pos; // died in water or lava: 1.12.2 placement
 		BlockPos current = pos;
 		// The lowest layer of the world counts too (bedrock at the bottom of the Overworld is ground).
 		while (current.getY() - 1 >= level.getMinBuildHeight()) {
 			BlockPos below = current.below();
-			if (!level.getFluidState(below).isEmpty()) return below; // hit the surface of a fluid: float there
-			if (!level.getBlockState(below).canBeReplaced()) return current; // landed on solid ground
+			if (!level.getFluidState(below).isEmpty()) return below; // reaches the surface of a fluid
+			if (!level.getBlockState(below).canBeReplaced()) return current; // lands on solid ground
 			current = below; // still falling
 		}
 		return null; // nothing to land on
+	}
+
+	/** Whether the backpack may start falling from pos: a dying player must be allowed to build there
+	 *  (spawn protection), the same check placing the backpack directly would make. */
+	private static boolean mayPlaceAt(LivingEntity entity, BlockPos pos, ItemStack stack) {
+		return !(entity instanceof Player player) || player.mayUseItemAt(pos, Direction.UP, stack);
+	}
+
+	/** Takes the backpack and its contents off the dying entity and lets them fall from pos. */
+	private static void startFalling(Level level, BlockPos pos, LivingEntity entity, BackpackCapability backpack, boolean mayDespawn) {
+		ItemStack stack = backpack.getStack().copy();
+		IBackpackData data = backpack.getData();
+		if (data == null) data = backpack.getBackpackType().createBackpackData(stack);
+		// Clears the back slot too, so Curios doesn't drop the backpack as well.
+		BackpackHelper.setEquippedBackpack(entity, ItemStack.EMPTY, null);
+		level.addFreshEntity(EntityFallingBackpack.create(level, pos, stack, data, entity.getDirection(), mayDespawn));
 	}
 
 	/** A spot near a dying entity to try placing its backpack at. */

@@ -16,7 +16,10 @@ import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.BakedModel;
@@ -33,6 +36,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.client.model.data.ModelData;
 
+import net.mcft.copy.backpacks.entity.EntityFallingBackpack;
 import net.mcft.copy.backpacks.WearableBackpacks;
 import net.mcft.copy.backpacks.api.BackpackHelper;
 import net.mcft.copy.backpacks.api.BackpackRegistry;
@@ -114,15 +118,19 @@ public final class RendererBackpack {
 	/** Draws a backpack with its model origin at the current pose origin. */
 	private static void renderBackpack(IBackpack backpack, float partialTicks, boolean renderStraps,
 	                                   PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
-		ItemStack stack = backpack.getStack();
+		float lidAngle = 0.0F;
+		IBackpackType type = backpack.getBackpackType();
+		if (type != null) lidAngle = type.getLidAngle(backpack.getLidTicks(), backpack.getPrevLidTicks(), partialTicks);
+		renderStack(backpack.getStack(), lidAngle, renderStraps, pose, buffers, light, overlay);
+	}
+
+	/** Draws a backpack item stack (its color and glint) with the lid opened by lidAngle degrees. */
+	private static void renderStack(ItemStack stack, float lidAngle, boolean renderStraps,
+	                                PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
 		int color = (stack.getItem() instanceof DyeableLeatherItem dyeable) ? dyeable.getColor(stack) : ItemBackpack.DEFAULT_COLOR;
 		float r = (color >> 16 & 0xFF) / 255.0F;
 		float g = (color >> 8 & 0xFF) / 255.0F;
 		float b = (color & 0xFF) / 255.0F;
-
-		float lidAngle = 0.0F;
-		IBackpackType type = backpack.getBackpackType();
-		if (type != null) lidAngle = type.getLidAngle(backpack.getLidTicks(), backpack.getPrevLidTicks(), partialTicks);
 
 		VertexConsumer consumer = buffers.getBuffer(Sheets.cutoutBlockSheet());
 		renderModel(pose, consumer, _body, renderStraps ? _straps : List.of(), _top, lidAngle, r, g, b, light, overlay);
@@ -182,6 +190,31 @@ public final class RendererBackpack {
 			renderBackpack(backpack, partialTicks, true, pose, buffers, light, overlay);
 			pose.popPose();
 		}
+
+	}
+
+
+	/** Draws falling backpacks: the placed backpack's model, closed, turned the way it will face. */
+	public static class Falling extends EntityRenderer<EntityFallingBackpack> {
+
+		public Falling(EntityRendererProvider.Context context) { super(context); shadowRadius = 0.3F; }
+
+		@Override
+		public void render(EntityFallingBackpack entity, float yaw, float partialTicks, PoseStack pose,
+		                   MultiBufferSource buffers, int light) {
+			ItemStack stack = entity.getStack();
+			if (stack.isEmpty()) return;
+			pose.pushPose();
+			// Entity origin is its bottom center; the block model's is its corner.
+			pose.mulPose(Axis.YN.rotationDegrees(entity.getYRot()));
+			pose.translate(-0.5, 0, -0.5);
+			renderStack(stack, 0.0F, true, pose, buffers, light, OverlayTexture.NO_OVERLAY);
+			pose.popPose();
+			super.render(entity, yaw, partialTicks, pose, buffers, light);
+		}
+
+		@Override
+		public ResourceLocation getTextureLocation(EntityFallingBackpack entity) { return TextureAtlas.LOCATION_BLOCKS; }
 
 	}
 

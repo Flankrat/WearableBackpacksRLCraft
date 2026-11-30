@@ -1,5 +1,7 @@
 package net.mcft.copy.backpacks;
 
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -13,6 +15,7 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
+import net.mcft.copy.backpacks.entity.EntityFallingBackpack;
 import net.mcft.copy.backpacks.block.BlockBackpack;
 import net.mcft.copy.backpacks.block.entity.TileEntityBackpack;
 import net.mcft.copy.backpacks.container.ContainerBackpack;
@@ -35,6 +38,8 @@ public final class BackpacksContent {
 		DeferredRegister.create(ForgeRegistries.MENU_TYPES, WearableBackpacks.MOD_ID);
 	private static final DeferredRegister<MobEffect> EFFECTS =
 		DeferredRegister.create(ForgeRegistries.MOB_EFFECTS, WearableBackpacks.MOD_ID);
+	private static final DeferredRegister<EntityType<?>> ENTITY_TYPES =
+		DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, WearableBackpacks.MOD_ID);
 
 	public static final RegistryObject<BlockBackpack> BACKPACK_BLOCK =
 		BLOCKS.register("backpack", BlockBackpack::new);
@@ -48,6 +53,13 @@ public final class BackpacksContent {
 		MENUS.register("backpack", () -> IForgeMenuType.create(ContainerBackpack::new));
 	public static final RegistryObject<EncumberedEffect> ENCUMBERED =
 		EFFECTS.register("encumbered", EncumberedEffect::new);
+	/** A backpack falling after its owner died in the air (see EntityFallingBackpack).
+	 *  Updated every tick so the landing spot shown on clients matches the server. */
+	public static final RegistryObject<EntityType<EntityFallingBackpack>> FALLING_BACKPACK =
+		ENTITY_TYPES.register("falling_backpack", () ->
+			EntityType.Builder.<EntityFallingBackpack>of(EntityFallingBackpack::new, MobCategory.MISC)
+				.sized(0.5F, 0.75F).clientTrackingRange(10).updateInterval(1).fireImmune()
+				.build(WearableBackpacks.MOD_ID + ":falling_backpack"));
 
 	/** Hooks the registers up to the mod event bus. */
 	public static void register(IEventBus modBus) {
@@ -56,6 +68,7 @@ public final class BackpacksContent {
 		BLOCK_ENTITIES.register(modBus);
 		MENUS.register(modBus);
 		EFFECTS.register(modBus);
+		ENTITY_TYPES.register(modBus);
 		modBus.addListener(BackpacksContent::onBuildCreativeTabs);
 	}
 
