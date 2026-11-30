@@ -203,7 +203,9 @@ public class BackpackGameTests {
 		equipWithDiamonds(player);
 		player.setShiftKeyDown(true);
 		player.gameMode.useItemOn(player, helper.getLevel(), ItemStack.EMPTY, InteractionHand.MAIN_HAND, floorHit(helper, 4, 4));
-		CuriosCompat.setBackpackSlotStack(player, new ItemStack(Items.ELYTRA));
+		// Straight into the slot (like another mod's back item would be): CuriosCompat only puts backpacks there.
+		top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(player).resolve().orElseThrow()
+			.getStacksHandler(CuriosCompat.SLOT).orElseThrow().getStacks().setStackInSlot(0, new ItemStack(Items.ELYTRA));
 		player.gameMode.destroyBlock(helper.absolutePos(new BlockPos(4, ABOVE, 4)));
 		helper.assertTrue(CuriosCompat.getBackpackSlotStack(player).is(Items.ELYTRA), "elytra should stay in the back slot");
 		List<ItemEntity> drops = items(helper);

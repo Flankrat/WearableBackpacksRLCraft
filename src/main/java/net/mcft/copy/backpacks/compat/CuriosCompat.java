@@ -1,10 +1,13 @@
 package net.mcft.copy.backpacks.compat;
 
+import net.mcft.copy.backpacks.WearableBackpacks;
+
 import java.util.Optional;
 
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import top.theillusivec4.curios.api.CuriosApi;
+import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
 import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 
@@ -45,12 +48,33 @@ public final class CuriosCompat {
 		return getSlotStacks(player).map(stacks -> stacks.getStackInSlot(0).isEmpty()).orElse(false);
 	}
 
-	/** Puts a stack in the player's back slot. Returns false if the player has no back slot.
+	/** Puts a stack in the player's back slot. Returns false if the player has no back slot, or if
+	 *  Curios doesn't allow the stack in it (then the caller wears it in the hidden slot instead).
 	 *  Curios notices the change on its next tick and syncs it to everyone. */
 	public static boolean setBackpackSlotStack(Player player, ItemStack stack) {
 		Optional<IDynamicStackHandler> stacks = getSlotStacks(player);
-		stacks.ifPresent(s -> s.setStackInSlot(0, stack));
-		return stacks.isPresent();
+		if (stacks.isEmpty()) return false;
+		// Writing into the slot skips Curios' own check, so an item its tags or rules don't allow there
+		// (a modpack that takes the backpack out of #curios:back) would sit in the slot anyway. The next
+		// time the player joins, Curios loads the slot, rejects the item and moves it out, and the
+		// contents spill on the ground. So only use the slot if Curios itself says the backpack fits.
+		if (!stack.isEmpty() && !isValidInSlot(player, stack)) {
+			if (!warnedInvalid) {
+				warnedInvalid = true;
+				WearableBackpacks.LOG.warn("Curios doesn't allow {} in the \"{}\" slot (is it in the #curios:{} item tag?), "
+					+ "so backpacks are worn in the mod's own hidden slot instead.", stack.getItem(), SLOT, SLOT);
+			}
+			return false;
+		}
+		stacks.get().setStackInSlot(0, stack);
+		return true;
+	}
+
+	private static boolean warnedInvalid = false;
+
+	/** Curios' own test for whether the stack may go in the player's first back slot (tags and slot rules). */
+	private static boolean isValidInSlot(Player player, ItemStack stack) {
+		return CuriosApi.isStackValid(new SlotContext(SLOT, player, 0, false, true), stack);
 	}
 
 	/** Returns false if the player turned off rendering for their back slot in the Curios screen. */
