@@ -18,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingConversionEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.MobSpawnEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -266,11 +267,11 @@ public final class CommonEvents {
 					// FLOAT places it right here; BOTTOM and FALL let it fall (see the entity).
 					BlockPos landing = landingSpot(level, pos);
 					boolean falls = (landing == null) ? (ModConfig.voidBehavior() != ModConfig.VoidBehavior.FLOAT) : !landing.equals(pos);
-					if (falls && mayPlaceAt(entity, pos, backpack.getStack())) {
-						startFalling(level, pos, entity, backpack, mayDespawn);
-						return;
-					}
-					if (!falls && BackpackHelper.placeBackpack(level, pos, backpack.getStack(), entity, true)) {
+					if (falls && mayPlaceAt(entity, pos, backpack.getStack())
+					    && startFalling(level, pos, entity, backpack, mayDespawn)) return;
+					// Not falling, or the falling backpack couldn't spawn (another mod stopped it):
+					// place it right here, as 1.12.2 did.
+					if (BackpackHelper.placeBackpack(level, pos, backpack.getStack(), entity, true)) {
 						if (level.getBlockEntity(pos) instanceof TileEntityBackpack placed)
 							placed.setPlacedOnDeath(mayDespawn);
 						return;
@@ -319,14 +320,18 @@ public final class CommonEvents {
 		return !(entity instanceof Player player) || player.mayUseItemAt(pos, Direction.UP, stack);
 	}
 
-	/** Takes the backpack and its contents off the dying entity and lets them fall from pos. */
-	private static void startFalling(Level level, BlockPos pos, LivingEntity entity, BackpackCapability backpack, boolean mayDespawn) {
+	/** Lets the backpack and its contents fall from pos, taking them off the dying entity.
+	 *  Returns false (and leaves the backpack on the entity) if the falling backpack couldn't join
+	 *  the world: another mod can cancel EntityJoinLevelEvent, and the contents mustn't vanish. */
+	private static boolean startFalling(Level level, BlockPos pos, LivingEntity entity, BackpackCapability backpack, boolean mayDespawn) {
 		ItemStack stack = backpack.getStack().copy();
 		IBackpackData data = backpack.getData();
 		if (data == null) data = backpack.getBackpackType().createBackpackData(stack);
-		// Clears the back slot too, so Curios doesn't drop the backpack as well.
+		if (!level.addFreshEntity(EntityFallingBackpack.create(level, pos, stack, data, entity.getDirection(), mayDespawn)))
+			return false;
+		// Only now take it off. This also clears the back slot, so Curios doesn't drop the backpack as well.
 		BackpackHelper.setEquippedBackpack(entity, ItemStack.EMPTY, null);
-		level.addFreshEntity(EntityFallingBackpack.create(level, pos, stack, data, entity.getDirection(), mayDespawn));
+		return true;
 	}
 
 	/** A spot near a dying entity to try placing its backpack at. */
@@ -344,6 +349,42 @@ public final class CommonEvents {
 			                     Math.pow(z + 0.5 - entity.getZ(), 2));
 		}
 		BlockPos pos() { return new BlockPos(x, y, z); }
+	}
+
+	/** Forge's conversion event: covers modded conversions that don't go through Mob.convertTo.
+	 *  For vanilla ones it fires after MobMixin already moved the backpack, so it finds nothing left to do. */
+	@SubscribeEvent
+	public static void onLivingConvert(LivingConversionEvent.Post event) {
+		moveBackpackOnConversion(event.getEntity(), event.getOutcome());
+	}
+
+	/** A mob turning into another (zombie -> drowned, husk -> zombie, skeleton -> stray...). Minecraft
+	 *  builds a new mob and only copies its armor, so the worn backpack and its contents would vanish.
+	 *  If the new mob can wear backpacks, the backpack moves over; otherwise the contents and the
+	 *  backpack drop where the old mob was (like a faulty removal). Safe to call twice: the first call
+	 *  empties the old mob's backpack slot. */
+	public static void moveBackpackOnConversion(LivingEntity from, LivingEntity to) {
+		if (from.level().isClientSide) return;
+		// The old mob is already removed, which invalidated its capabilities: bring them back for this.
+		from.reviveCaps();
+		try {
+			if (!(BackpackHelper.getBackpackCapability(from) instanceof BackpackCapability old)) return;
+			if (old.getStack().isEmpty() && (old.spawnWith == null)) return;
+			if ((BackpackHelper.getBackpackCapability(to) instanceof BackpackCapability next) && (BackpackHelper.getBackpack(to) == null)) {
+				if (!old.getStack().isEmpty()) BackpackHelper.setEquippedBackpack(to, old.getStack(), old.getData());
+				next.mayDespawn = old.mayDespawn;
+				next.spawnWith  = old.spawnWith; // a backpack it was about to get on its first tick
+			} else if (!old.getStack().isEmpty()) {
+				old.getBackpackType().onFaultyRemoval(from, old); // drops the contents
+				WorldUtils.dropStackFromEntity(from, old.getStack(), 4.0F);
+			}
+			old.stack = ItemStack.EMPTY;
+			old.data = null;
+			old.lastType = null;
+			old.spawnWith = null;
+		} finally {
+			from.invalidateCaps();
+		}
 	}
 
 	/** With keepInventory on (or returning from the End), copies the backpack over to the new player entity. */

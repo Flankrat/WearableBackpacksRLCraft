@@ -35,7 +35,6 @@ import top.theillusivec4.curios.api.type.capability.ICurioItem;
 
 import net.mcft.copy.backpacks.WearableBackpacks;
 import net.mcft.copy.backpacks.api.BackpackHelper;
-import net.mcft.copy.backpacks.api.BackpackRegistry;
 import net.mcft.copy.backpacks.api.IBackpack;
 import net.mcft.copy.backpacks.api.IBackpackData;
 import net.mcft.copy.backpacks.api.IBackpackType;
@@ -172,14 +171,20 @@ public class ItemBackpack extends Item implements IBackpackType, DyeableLeatherI
 	@Override
 	public InteractionResult interactLivingEntity(ItemStack stack, Player player,
 	                                              LivingEntity target, InteractionHand hand) {
+		// Check for the capability itself: a mob added to the entity list by a config reload while it
+		// already existed is listed (canEntityWearBackpacks) but never got the capability.
 		if (player.level().isClientSide || !player.isCreative() ||
-		    !BackpackRegistry.canEntityWearBackpacks(target) ||
+		    (BackpackHelper.getBackpackCapability(target) == null) ||
 		    (target instanceof Player)) return InteractionResult.PASS;
 
-		// If the target entity is already wearing a backpack, call
-		// onFaultyRemoval, which may for example drop the backpack's items.
+		// If the target entity is already wearing a backpack, call onFaultyRemoval, which
+		// drops the backpack's items, and drop the old backpack itself too (it's replaced below).
 		IBackpack backpack = BackpackHelper.getBackpack(target);
-		if (backpack != null) backpack.getBackpackType().onFaultyRemoval(target, backpack);
+		if (backpack != null) {
+			ItemStack old = backpack.getStack();
+			backpack.getBackpackType().onFaultyRemoval(target, backpack);
+			WorldUtils.dropStackFromEntity(target, old, 4.0F);
+		}
 
 		stack = stack.split(1);
 		IBackpackData data = BackpackHelper.getBackpackType(stack).createBackpackData(stack);

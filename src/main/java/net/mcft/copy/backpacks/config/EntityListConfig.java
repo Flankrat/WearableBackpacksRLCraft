@@ -1,5 +1,6 @@
 package net.mcft.copy.backpacks.config;
 
+import net.minecraft.resources.ResourceLocation;
 import java.util.Arrays;
 
 import net.mcft.copy.backpacks.WearableBackpacks;
@@ -49,6 +50,8 @@ public final class EntityListConfig {
 				boolean colored = Boolean.parseBoolean(parts[1]);
 				int chance = Integer.parseInt(parts[2]);
 				String lootTable = parts[3];
+				if (ResourceLocation.tryParse(lootTable) == null)
+					throw new IllegalArgumentException("invalid loot table ID '" + lootTable + "'");
 				BackpackRegistry.registerBackpack(parts[0], colored ? ID_COLORED : ID_DEFAULT, BACKPACK,
 					chance, lootTable, colored ? ColorRange.DEFAULT : null);
 			} catch (Exception ex) {

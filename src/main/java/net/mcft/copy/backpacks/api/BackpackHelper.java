@@ -96,6 +96,9 @@ public final class BackpackHelper {
 		IBackpack backpack = getBackpack(carrier);
 		if ((backpack == null) || !player.isAlive() || !carrier.isAlive()) return false;
 		if (player == carrier) return true;
+		// Different dimensions: positions can't be compared (a player who went through a portal
+		// would otherwise keep using a mob's backpack from the other dimension).
+		if (player.level() != carrier.level()) return false;
 
 		double distance = player.distanceTo(carrier);
 		// Calculate angle between player and carrier.
@@ -184,8 +187,9 @@ public final class BackpackHelper {
 			placedBackpack.setData(data);
 			BackpackHelper.setEquippedBackpack(entity, ItemStack.EMPTY, null);
 			type.onUnequip(entity, blockEntity, placedBackpack);
-		// A BlockEntityTag (Ctrl+pick-block) already filled in the contents. Otherwise create fresh ones.
-		} else if (!alreadyConfigured)
+		// A BlockEntityTag (Ctrl+pick-block) already filled in the contents. Otherwise, or if the tag
+		// had no contents in it (hand-edited), create fresh ones: without them it can't be opened.
+		} else if (!alreadyConfigured || (placedBackpack.getData() == null))
 			placedBackpack.setData(placedBackpack.getBackpackType().createBackpackData(stack));
 
 		// Save and send the new stack (it decides the color) to clients.

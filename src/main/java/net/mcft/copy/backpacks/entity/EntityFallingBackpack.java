@@ -169,6 +169,14 @@ public class EntityFallingBackpack extends Entity {
 	public boolean isPushedByFluid() { return false; }
 	@Override
 	public boolean displayFireAnimation() { return false; }
+	/** /kill (and anything else that kills it): it lands where it is instead of taking the contents with it.
+	 *  Falling out of the world with voidBehavior FALL still removes it (that's onBelowWorld). */
+	@Override
+	public void kill() {
+		if (!level().isClientSide && !isRemoved()) land(blockPosition());
+		else super.kill();
+	}
+
 	/** Would duplicate or lose its contents through a portal. */
 	@Override
 	public boolean canChangeDimensions() { return false; }

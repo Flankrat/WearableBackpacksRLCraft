@@ -95,22 +95,32 @@ public final class ClientSetup {
 
 	// Lots of code just to disable capes when backpacks are equipped!
 
-	private static boolean _disabledCape = false;
+	/** The player whose cape we hid for the current draw, or null. Tracking the player (not just a flag)
+	 *  matters: if another mod cancels the draw after our Pre handler, Post never fires for that player,
+	 *  and a plain flag would make us "restore" the cape on whichever player is drawn next. */
+	private static Player _hiddenCape = null;
 
 	/** Hides the cape of players wearing a backpack by briefly marking it as not shown. */
 	private static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
+		// A cape still hidden from an earlier draw that got cancelled: show it again first.
+		restoreCape();
 		Player player = event.getEntity();
 		if ((BackpackHelper.getBackpack(player) == null) ||
 		    !player.isModelPartShown(PlayerModelPart.CAPE)) return;
 		setWearing(player, PlayerModelPart.CAPE, false);
-		_disabledCape = true;
+		_hiddenCape = player;
 	}
 
 	/** Shows the cape again after the player is drawn. */
 	private static void onRenderPlayerPost(RenderPlayerEvent.Post event) {
-		if (!_disabledCape) return;
-		setWearing(event.getEntity(), PlayerModelPart.CAPE, true);
-		_disabledCape = false;
+		if (event.getEntity() == _hiddenCape) restoreCape();
+	}
+
+	/** Shows the hidden cape again, if there is one. */
+	private static void restoreCape() {
+		if (_hiddenCape == null) return;
+		setWearing(_hiddenCape, PlayerModelPart.CAPE, true);
+		_hiddenCape = null;
 	}
 
 	/** Sets whether the player is showing the specified model part (only on this client). */

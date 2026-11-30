@@ -1,6 +1,7 @@
 package net.mcft.copy.backpacks.config;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffect;
@@ -197,42 +198,52 @@ public final class ModConfig {
 	public static int potionEffectAmplifier() { return get(SERVER_SPEC, POTION_EFFECT_AMPLIFIER); }
 	public static double enchantEffectOpacity() { return get(CLIENT_SPEC, ENCHANT_EFFECT_OPACITY); }
 
-	// Caches, cleared by onConfigChanged. Forge fires config reloads on its file-watcher thread,
-	// so these are volatile and each getter reads its cache exactly once into a local: reading the
-	// field twice (check, then return) could return the null a reload wrote in between.
-	private static volatile BackpackSize _backpackSize = null;
-	private static volatile MobEffect _backpackEffect = null;
+	// Caches, cleared by clearCaches() when a config (re)loads. Forge fires reloads on its file-watcher
+	// thread while the server thread reads these. Each cached value remembers the "generation" it was
+	// worked out in, and a reload starts a new generation: a reader that worked out a value from the
+	// old config and stores it just after the reload stores it under the old generation, so the next
+	// read sees it's outdated and works it out again (a plain "set to null" could be overwritten by it).
+	private record Cached<T>(int generation, T value) {  }
+	private static final AtomicInteger _generation = new AtomicInteger();
+	private static volatile Cached<BackpackSize> _backpackSize = null;
+	private static volatile Cached<MobEffect> _backpackEffect = null;
 
 	/** Default size of a newly made backpack. */
 	public static BackpackSize getBackpackSize() {
-		BackpackSize size = _backpackSize;
-		if (size == null) {
-			size = new BackpackSize(get(SERVER_SPEC, BACKPACK_SIZE_COLUMN), get(SERVER_SPEC, BACKPACK_SIZE_ROW));
-			_backpackSize = size;
-		}
+		int generation = _generation.get(); // read before the config, see above
+		Cached<BackpackSize> cached = _backpackSize;
+		if ((cached != null) && (cached.generation() == generation)) return cached.value();
+		BackpackSize size = new BackpackSize(get(SERVER_SPEC, BACKPACK_SIZE_COLUMN), get(SERVER_SPEC, BACKPACK_SIZE_ROW));
+		_backpackSize = new Cached<>(generation, size);
 		return size;
 	}
 
 	/** The effect worn backpacks give their wearer. Falls back to weakness if the ID is unknown, like 1.12.2. */
 	public static MobEffect getBackpackEffect() {
-		MobEffect effect = _backpackEffect;
+		int generation = _generation.get();
+		Cached<MobEffect> cached = _backpackEffect;
+		if ((cached != null) && (cached.generation() == generation)) return cached.value();
+		ResourceLocation id = ResourceLocation.tryParse(get(SERVER_SPEC, POTION_EFFECT_NAME));
+		MobEffect effect = (id != null) ? ForgeRegistries.MOB_EFFECTS.getValue(id) : null;
 		if (effect == null) {
-			ResourceLocation id = ResourceLocation.tryParse(get(SERVER_SPEC, POTION_EFFECT_NAME));
-			effect = (id != null) ? ForgeRegistries.MOB_EFFECTS.getValue(id) : null;
-			if (effect == null) {
-				WearableBackpacks.LOG.warn("Invalid potion effect '{}' in config, using weakness.", get(SERVER_SPEC, POTION_EFFECT_NAME));
-				effect = MobEffects.WEAKNESS;
-			}
-			_backpackEffect = effect;
+			WearableBackpacks.LOG.warn("Invalid potion effect '{}' in config, using weakness.", get(SERVER_SPEC, POTION_EFFECT_NAME));
+			effect = MobEffects.WEAKNESS;
 		}
+		_backpackEffect = new Cached<>(generation, effect);
 		return effect;
+	}
+
+	/** Makes the cached size and effect be worked out again (a config was loaded or changed). */
+	public static void clearCaches() {
+		_generation.incrementAndGet();
+		_backpackSize = null;
+		_backpackEffect = null;
 	}
 
 	/** Clears cached values and re-reads the mob lists when a config (re)loads. */
 	public static void onConfigChanged(ModConfigEvent event) {
 		if (!WearableBackpacks.MOD_ID.equals(event.getConfig().getModId())) return;
-		_backpackSize   = null;
-		_backpackEffect = null;
+		clearCaches();
 		if (event.getConfig().getSpec() == COMMON_SPEC) EntityListConfig.reload();
 	}
 

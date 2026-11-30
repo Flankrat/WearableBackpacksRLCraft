@@ -126,7 +126,14 @@ public class BackpackDataItems implements IBackpackData {
 		int maxOccupiedSlots = (int)Math.ceil(items.getSlots() * maxFullness);
 
 		if (origin == null) origin = (player != null) ? player.position() : Vec3.ZERO;
-		LootTable table = level.getServer().getLootData().getLootTable(new ResourceLocation(tableStr));
+		// The ID comes from the config and is saved on every mob that spawned with it, so an invalid
+		// one ("Bad Table!") must not throw on the server thread: the backpack just stays empty.
+		ResourceLocation tableId = ResourceLocation.tryParse(tableStr);
+		if (tableId == null) {
+			WearableBackpacks.LOG.warn("Invalid backpack loot table '{}', leaving the backpack empty", tableStr);
+			return;
+		}
+		LootTable table = level.getServer().getLootData().getLootTable(tableId);
 		// Same parameters as opening a loot chest (the default table includes the dungeon chest table).
 		LootParams params = new LootParams.Builder(level)
 			.withParameter(LootContextParams.ORIGIN, origin)

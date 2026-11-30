@@ -114,6 +114,11 @@ public class TileEntityBackpack extends BlockEntity implements IBackpack {
 		Tag dataTag = compound.get(TAG_DATA);
 		if ((_data != null) && (dataTag != null)) _data.deserializeNBT(dataTag);
 		listenForChanges(_data);
+		// The item handler (hoppers, pipes) belongs to the old contents: hand out a new one next time,
+		// like setData does. Otherwise /data merge or another mod calling load() leaves machines
+		// putting items into contents that are no longer saved.
+		_itemHandler.invalidate();
+		_itemHandler = LazyOptional.empty();
 
 		_despawnTimer = compound.contains(TAG_DESPAWN_TIMER) ? compound.getInt(TAG_DESPAWN_TIMER) : -1;
 	}

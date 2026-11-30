@@ -5,6 +5,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.capabilities.Capability;
@@ -116,6 +117,9 @@ public class BackpackCapability implements IBackpack {
 			BackpacksChannel.sendToAllTracking(MessageBackpackUpdate.open(entity, (value > 0)), entity);
 		playersUsing = value;
 		mayDespawn = false;
+		// A player may have put their own items in a mob's backpack: from now on the mob must not
+		// despawn and take them with it. Mobs nobody opened still despawn as normal.
+		if ((value > 0) && (entity instanceof Mob mob)) mob.setPersistenceRequired();
 	}
 
 	@Override
@@ -178,7 +182,7 @@ public class BackpackCapability implements IBackpack {
 	public static class Provider implements ICapabilitySerializable<CompoundTag> {
 
 		final BackpackCapability backpack;
-		private final LazyOptional<IBackpack> optional;
+		private LazyOptional<IBackpack> optional;
 
 		public Provider(LivingEntity entity) {
 			backpack = new BackpackCapability(entity);
@@ -189,8 +193,13 @@ public class BackpackCapability implements IBackpack {
 		public void invalidate() { optional.invalidate(); }
 
 		@Override
-		public <T> LazyOptional<T> getCapability(Capability<T> capability, Direction side)
-			{ return IBackpack.CAPABILITY.orEmpty(capability, optional); }
+		public <T> LazyOptional<T> getCapability(Capability<T> capability, Direction side) {
+			// Forge only asks us while the entity's capabilities are valid. If they were invalidated
+			// and then revived (reviveCaps, used for player cloning and mob conversion), the old
+			// LazyOptional is dead for good, so hand out a fresh one.
+			if (!optional.isPresent()) optional = LazyOptional.of(() -> backpack);
+			return IBackpack.CAPABILITY.orEmpty(capability, optional);
+		}
 
 		@Override
 		public CompoundTag serializeNBT() { return backpack.serialize(); }
