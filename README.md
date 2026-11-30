@@ -4,7 +4,7 @@ A Forge 1.20.1 port of [fonnymunkey's **Wearable Backpacks: RLCraft Edition**][R
 which is itself a fork of [copygirl's **Wearable Backpacks**][WB]. It aims to play
 exactly like the 1.12.2 version.
 
-- Mod id `wearablebackpacks`, version `1.0.2`, Minecraft 1.20.1, Forge 47+
+- Mod id `wearablebackpacks`, version `1.0.3`, Minecraft 1.20.1, Forge 47+
 - Needs Curios 5.14+
 - Jar: `WearableBackpacks-RLCraft-1.20.1-<version>.jar`
 

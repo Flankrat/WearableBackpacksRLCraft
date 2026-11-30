@@ -153,7 +153,10 @@ public class BlockBackpack extends BaseEntityBlock {
 	}
 
 	protected void dropBackpack(Level level, BlockPos pos, BlockEntity entity) {
-		if (level.isClientSide) return;
+		// While Forge undoes a cancelled placement it puts the item back in the player's hand itself,
+		// then removes the block again; dropping here too would duplicate the backpack.
+		// (Vanilla's Block.popResource skips drops during restoringBlockSnapshots the same way.)
+		if (level.isClientSide || level.restoringBlockSnapshots) return;
 		IBackpack backpack = BackpackHelper.getBackpack(entity);
 		if ((backpack != null) && (backpack.getBackpackType() != null) && !backpack.getStack().isEmpty()) {
 			// This drops the contents of a normal backpack.

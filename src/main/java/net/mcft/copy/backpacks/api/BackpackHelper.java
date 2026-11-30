@@ -168,21 +168,22 @@ public final class BackpackHelper {
 			stack.getTag().remove("BlockEntityTag");
 		placedBackpack.setStack(stack);
 
-		if (!alreadyConfigured) {
-			// If the carrier had the backpack equipped, transfer data and unequip.
-			if (isEquipped) {
-				IBackpackType type = carrierBackpack.getBackpackType();
-				IBackpackData data = carrierBackpack.getData();
-				if (data == null) {
-					LOG.error("Backpack data was null when placing down equipped backpack");
-					data = type.createBackpackData(stack);
-				}
-				placedBackpack.setData(data);
-				BackpackHelper.setEquippedBackpack(entity, ItemStack.EMPTY, null);
-				type.onUnequip(entity, blockEntity, placedBackpack);
-			// Otherwise create a fresh backpack data.
-			} else placedBackpack.setData(placedBackpack.getBackpackType().createBackpackData(stack));
-		}
+		// If the carrier had the backpack equipped, transfer data and unequip. This comes first even
+		// when the stack carries a BlockEntityTag: a worn backpack's contents live on the wearer, so
+		// skipping this would leave them stranded there with the back slot emptied below.
+		if (isEquipped) {
+			IBackpackType type = carrierBackpack.getBackpackType();
+			IBackpackData data = carrierBackpack.getData();
+			if (data == null) {
+				LOG.error("Backpack data was null when placing down equipped backpack");
+				data = type.createBackpackData(stack);
+			}
+			placedBackpack.setData(data);
+			BackpackHelper.setEquippedBackpack(entity, ItemStack.EMPTY, null);
+			type.onUnequip(entity, blockEntity, placedBackpack);
+		// A BlockEntityTag (Ctrl+pick-block) already filled in the contents. Otherwise create fresh ones.
+		} else if (!alreadyConfigured)
+			placedBackpack.setData(placedBackpack.getBackpackType().createBackpackData(stack));
 
 		// Save and send the new stack (it decides the color) to clients.
 		blockEntity.setChanged();

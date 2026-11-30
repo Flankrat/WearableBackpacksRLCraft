@@ -41,19 +41,29 @@ public class BackpackSize {
 	}
 
 	/** Parses a size from NBT. Accepts a byte array, int array or list of two numbers
-	 *  (custom sizes are set with the item tag backpack:{size:[columns,rows]}). */
+	 *  (custom sizes are set with the item tag backpack:{size:[columns,rows]}).
+	 *  Throws IllegalArgumentException if the tag isn't one of those. */
 	public static BackpackSize parse(Tag tag) {
+		BackpackSize size = tryParse(tag);
+		if (size == null) throw new IllegalArgumentException("Invalid backpack size tag " + tag);
+		return size;
+	}
+
+	/** Like parse(Tag), but returns null instead of throwing for a tag that isn't
+	 *  two numbers (edited NBT: an array or list that's too short, or holds non-numbers). */
+	public static BackpackSize tryParse(Tag tag) {
 		int columns, rows;
-		if (tag instanceof ByteArrayTag array) {
+		if ((tag instanceof ByteArrayTag array) && (array.size() >= 2)) {
 			columns = array.getAsByteArray()[0];
 			rows    = array.getAsByteArray()[1];
-		} else if (tag instanceof IntArrayTag array) {
+		} else if ((tag instanceof IntArrayTag array) && (array.size() >= 2)) {
 			columns = array.getAsIntArray()[0];
 			rows    = array.getAsIntArray()[1];
-		} else if (tag instanceof ListTag list) {
-			columns = ((NumericTag)list.get(0)).getAsInt();
-			rows    = ((NumericTag)list.get(1)).getAsInt();
-		} else throw new RuntimeException("Invalid tag type " + ((tag != null) ? tag.getType().getName() : "null"));
+		} else if ((tag instanceof ListTag list) && (list.size() >= 2)
+		           && (list.get(0) instanceof NumericTag first) && (list.get(1) instanceof NumericTag second)) {
+			columns = first.getAsInt();
+			rows    = second.getAsInt();
+		} else return null;
 		// Keep the size within what the backpack screen can show.
 		columns = Math.max(MIN.getColumns(), Math.min(MAX.getColumns(), columns));
 		rows    = Math.max(MIN.getRows(), Math.min(MAX.getRows(), rows));

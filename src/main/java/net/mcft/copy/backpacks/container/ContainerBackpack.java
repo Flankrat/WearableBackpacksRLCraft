@@ -30,6 +30,8 @@ public class ContainerBackpack extends AbstractContainerMenu {
 
 	/** Checks each tick whether the player can still use the backpack (server only). */
 	private final Predicate<Player> _stillValid;
+	/** The opened contents (server only; null on the client). */
+	private final BackpackDataItems _data;
 
 	/** Server side: opens the backpack's real inventory. */
 	public ContainerBackpack(int windowId, Inventory inventory, IBackpack backpack, Predicate<Player> stillValid) {
@@ -39,6 +41,7 @@ public class ContainerBackpack extends AbstractContainerMenu {
 		BackpackDataItems data = (BackpackDataItems)backpack.getData();
 		size  = data.getSize();
 		items = data.getItems(player.level(), player);
+		_data = data;
 		_stillValid = stillValid;
 		setupSlots(inventory);
 		// Opens the lid for everyone watching.
@@ -52,6 +55,7 @@ public class ContainerBackpack extends AbstractContainerMenu {
 		this.backpack = null;
 		size  = new BackpackSize(buffer.readByte(), buffer.readByte());
 		items = new ItemStackHandler(size.getColumns() * size.getRows());
+		_data = null;
 		_stillValid = p -> true;
 		setupSlots(inventory);
 	}
@@ -105,7 +109,7 @@ public class ContainerBackpack extends AbstractContainerMenu {
 		int yOffset = 1 + getBorderTop();
 		for (int y = 0; y < size.getRows(); y++, yOffset += 18)
 			for (int x = 0; x < size.getColumns(); x++)
-				addSlot(new SlotItemHandler(items, x + y * size.getColumns(), xOffset + x * 18, yOffset));
+				addSlot(new BackpackSlot(items, x + y * size.getColumns(), xOffset + x * 18, yOffset));
 
 		// Player inventory
 		xOffset = 1 + getPlayerInvXOffset();
@@ -118,6 +122,18 @@ public class ContainerBackpack extends AbstractContainerMenu {
 		yOffset += getBufferHotbar();
 		for (int x = 0; x < 9; x++)
 			addSlot(new Slot(inventory, x, xOffset + x * 18, yOffset));
+	}
+
+	/** A backpack slot that also reports changes made to its stack in place. Vanilla clicks often
+	 *  grow or shrink the slot's stack directly and then call setChanged(), which SlotItemHandler
+	 *  doesn't pass on to the handler, so a placed backpack wouldn't know it has to be saved. */
+	private class BackpackSlot extends SlotItemHandler {
+		BackpackSlot(ItemStackHandler handler, int index, int x, int y) { super(handler, index, x, y); }
+		@Override
+		public void setChanged() {
+			super.setChanged();
+			if (_data != null) _data.markChanged();
+		}
 	}
 
 	// Menu overrides

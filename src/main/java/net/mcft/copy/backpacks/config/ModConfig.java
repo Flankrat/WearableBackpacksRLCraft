@@ -178,27 +178,35 @@ public final class ModConfig {
 	public static int potionEffectAmplifier() { return get(SERVER_SPEC, POTION_EFFECT_AMPLIFIER); }
 	public static double enchantEffectOpacity() { return get(CLIENT_SPEC, ENCHANT_EFFECT_OPACITY); }
 
-	private static BackpackSize _backpackSize = null;
-	private static MobEffect _backpackEffect = null;
+	// Caches, cleared by onConfigChanged. Forge fires config reloads on its file-watcher thread,
+	// so these are volatile and each getter reads its cache exactly once into a local: reading the
+	// field twice (check, then return) could return the null a reload wrote in between.
+	private static volatile BackpackSize _backpackSize = null;
+	private static volatile MobEffect _backpackEffect = null;
 
 	/** Default size of a newly made backpack. */
 	public static BackpackSize getBackpackSize() {
-		if (_backpackSize == null)
-			_backpackSize = new BackpackSize(get(SERVER_SPEC, BACKPACK_SIZE_COLUMN), get(SERVER_SPEC, BACKPACK_SIZE_ROW));
-		return _backpackSize;
+		BackpackSize size = _backpackSize;
+		if (size == null) {
+			size = new BackpackSize(get(SERVER_SPEC, BACKPACK_SIZE_COLUMN), get(SERVER_SPEC, BACKPACK_SIZE_ROW));
+			_backpackSize = size;
+		}
+		return size;
 	}
 
 	/** The effect worn backpacks give their wearer. Falls back to weakness if the ID is unknown, like 1.12.2. */
 	public static MobEffect getBackpackEffect() {
-		if (_backpackEffect == null) {
+		MobEffect effect = _backpackEffect;
+		if (effect == null) {
 			ResourceLocation id = ResourceLocation.tryParse(get(SERVER_SPEC, POTION_EFFECT_NAME));
-			_backpackEffect = (id != null) ? ForgeRegistries.MOB_EFFECTS.getValue(id) : null;
-			if (_backpackEffect == null) {
+			effect = (id != null) ? ForgeRegistries.MOB_EFFECTS.getValue(id) : null;
+			if (effect == null) {
 				WearableBackpacks.LOG.warn("Invalid potion effect '{}' in config, using weakness.", get(SERVER_SPEC, POTION_EFFECT_NAME));
-				_backpackEffect = MobEffects.WEAKNESS;
+				effect = MobEffects.WEAKNESS;
 			}
+			_backpackEffect = effect;
 		}
-		return _backpackEffect;
+		return effect;
 	}
 
 	/** Clears cached values and re-reads the mob lists when a config (re)loads. */

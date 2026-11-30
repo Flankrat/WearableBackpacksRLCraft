@@ -6,6 +6,7 @@ import java.util.Iterator;
 import java.util.List;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -67,8 +68,10 @@ public final class CommonEvents {
 	public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event)
 		{ sendBackpackStack(event.getEntity(), event.getEntity()); }
 	@SubscribeEvent
-	public static void onPlayerStartTracking(PlayerEvent.StartTracking event)
-		{ sendBackpackStack(event.getTarget(), event.getEntity()); }
+	public static void onPlayerStartTracking(PlayerEvent.StartTracking event) {
+		sendBackpackStack(event.getTarget(), event.getEntity());
+		sendBackpackOpen(event.getTarget(), event.getEntity());
+	}
 
 	/** Tells a player what backpack the carrier wears in its hidden slot (Curios syncs its own slot). */
 	private static void sendBackpackStack(Entity carrier, Player player) {
@@ -77,6 +80,17 @@ public final class CommonEvents {
 		if (backpack.stack.isEmpty()) return;
 		BackpacksChannel.CHANNEL.send(PacketDistributor.PLAYER.with(() -> serverPlayer),
 			MessageBackpackUpdate.stack(carrier, backpack.stack));
+	}
+
+	/** Tells a player who just started seeing the carrier that its worn backpack is open. The open
+	 *  message is otherwise only sent when the state changes, so a player who walks up while someone
+	 *  is already looking inside would see the lid closed. Sent for Curios backpacks too. */
+	private static void sendBackpackOpen(Entity carrier, Player player) {
+		if (!(player instanceof ServerPlayer serverPlayer)) return;
+		IBackpack backpack = BackpackHelper.getBackpack(carrier);
+		if ((backpack == null) || (backpack.getPlayersUsing() <= 0)) return;
+		BackpacksChannel.CHANNEL.send(PacketDistributor.PLAYER.with(() -> serverPlayer),
+			MessageBackpackUpdate.open(carrier, true));
 	}
 
 	// Mobs spawning with backpacks
@@ -228,38 +242,12 @@ public final class CommonEvents {
 		if (WorldUtils.shouldKeepItem(entity)) return;
 
 		// Attempt to place the backpack as a block instead of dropping the items.
-		if (ModConfig.dropAsBlockOnDeath()) {
-
-			List<BlockCoord> coords = new ArrayList<>();
-			for (int x = -2; x <= 2; x++)
-				for (int z = -2; z <= 2; z++)
-					coords.add(new BlockCoord(entity, x, z));
-
-			// Try to place the backpack on the ground nearby,
-			// or look for a ground above or below to place it.
-			coords.sort(Comparator.comparingDouble(c -> c.distance));
-			boolean mayDespawn = backpack.mayDespawn;
-			while (!coords.isEmpty()) {
-				Iterator<BlockCoord> iter = coords.iterator();
-				while (iter.hasNext()) {
-					BlockCoord coord = iter.next();
-					BlockPos pos = coord.pos();
-					// Attempt to place and unequip the backpack at
-					// this coordinate. If successful, we're done here.
-					if (BackpackHelper.placeBackpack(level, pos, backpack.getStack(), entity, true)) {
-						if (level.getBlockEntity(pos) instanceof TileEntityBackpack placed)
-							placed.setPlacedOnDeath(mayDespawn);
-						return;
-					}
-					boolean replaceable = level.getBlockState(pos).canBeReplaced();
-					coord.y += (replaceable ? -1 : 1);
-					coord.moved += (replaceable ? 1 : 5);
-					if ((coord.y <= level.getMinBuildHeight()) || (coord.y >= level.getMaxBuildHeight()) ||
-					    (coord.moved > 24 - coord.distance * 4)) iter.remove();
-				}
-			}
-
-		}
+		// First look for a dry spot on solid ground nearby. Only if there's none (deep water, lava,
+		// the void...) fall back to 1.12.2's rule of any replaceable spot, which can leave the backpack
+		// floating or inside a fluid, but still keeps the contents together instead of scattering them.
+		if (ModConfig.dropAsBlockOnDeath()
+		    && (placeOnDeath(entity, backpack, level, true) || placeOnDeath(entity, backpack, level, false)))
+			return;
 
 		// In the case of regular backpacks, this causes their contents to be dropped.
 		backpack.getBackpackType().onDeath(entity, backpack);
@@ -268,6 +256,51 @@ public final class CommonEvents {
 		if (!backpack.getStack().isEmpty())
 			WorldUtils.dropStackFromEntity(entity, backpack.getStack(), 4.0F);
 		BackpackHelper.setEquippedBackpack(entity, ItemStack.EMPTY, null);
+	}
+
+	/** Tries to place a dying entity's backpack near it, moving down through replaceable blocks
+	 *  (air, water, grass...) and up out of solid ones, starting with the closest spots.
+	 *  @param needGround If true, only places on a dry spot with a sturdy block below. If false,
+	 *                    any replaceable spot will do (what 1.12.2 did). Returns true if placed. */
+	private static boolean placeOnDeath(LivingEntity entity, BackpackCapability backpack, Level level, boolean needGround) {
+		List<BlockCoord> coords = new ArrayList<>();
+		for (int x = -2; x <= 2; x++)
+			for (int z = -2; z <= 2; z++)
+				coords.add(new BlockCoord(entity, x, z));
+
+		// Try to place the backpack on the ground nearby,
+		// or look for a ground above or below to place it.
+		coords.sort(Comparator.comparingDouble(c -> c.distance));
+		boolean mayDespawn = backpack.mayDespawn;
+		while (!coords.isEmpty()) {
+			Iterator<BlockCoord> iter = coords.iterator();
+			while (iter.hasNext()) {
+				BlockCoord coord = iter.next();
+				BlockPos pos = coord.pos();
+				// Attempt to place and unequip the backpack at
+				// this coordinate. If successful, we're done here.
+				if ((!needGround || isDryGround(level, pos))
+				    && BackpackHelper.placeBackpack(level, pos, backpack.getStack(), entity, true)) {
+					if (level.getBlockEntity(pos) instanceof TileEntityBackpack placed)
+						placed.setPlacedOnDeath(mayDespawn);
+					return true;
+				}
+				boolean replaceable = level.getBlockState(pos).canBeReplaced();
+				coord.y += (replaceable ? -1 : 1);
+				coord.moved += (replaceable ? 1 : 5);
+				if ((coord.y <= level.getMinBuildHeight()) || (coord.y >= level.getMaxBuildHeight()) ||
+				    (coord.moved > 24 - coord.distance * 4)) iter.remove();
+			}
+		}
+		return false;
+	}
+
+	/** A spot a placed backpack would be happy at: no fluid there, and a sturdy top face below it
+	 *  (the same rules as placing one by hand, see ItemBackpack.placementPos). */
+	private static boolean isDryGround(Level level, BlockPos pos) {
+		BlockPos below = pos.below();
+		return level.getFluidState(pos).isEmpty()
+			&& level.getBlockState(below).isFaceSturdy(level, below, Direction.UP);
 	}
 
 	/** A spot near a dying entity to try placing its backpack at. */

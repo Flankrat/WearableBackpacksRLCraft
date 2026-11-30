@@ -19,9 +19,14 @@ public final class EntityListConfig {
 	private static final String ID_DEFAULT = WearableBackpacks.MOD_ID + ":default";
 	private static final String ID_COLORED = WearableBackpacks.MOD_ID + ":colored";
 
-	/** Clears the registry and fills it from the config. Bad lines are logged and skipped. */
+	/** Refills the registry from the config. Bad lines are logged and skipped.
+	 *  Runs inside BackpackRegistry.reload, which builds the new lists on the side and swaps them in
+	 *  at once: Forge calls this from its config-watcher thread while the server thread is reading. */
 	public static synchronized void reload() {
-		BackpackRegistry.clear();
+		BackpackRegistry.reload(EntityListConfig::registerAll);
+	}
+
+	private static void registerAll() {
 
 		// "entityId,y,z,rotation,scale"
 		for (String line : ModConfig.ENTITIES.get()) {

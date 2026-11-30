@@ -25,18 +25,49 @@ public final class BackpackRegistry {
 	private BackpackRegistry() {  }
 
 	// Entity type ID -> entry. Linked so the config's order is kept.
-	private static final Map<String, BackpackEntityEntry> _entities = new LinkedHashMap<>();
+	// Copy-on-write: readers (the server thread) use whatever map is published here without locking,
+	// and every change publishes a new, never-again-modified map with never-modified entry lists.
+	// So a reader can't see a half-filled registry or a list that's being added to (the config
+	// reload runs on Forge's file-watcher thread).
+	private static volatile Map<String, BackpackEntityEntry> _entities = Collections.emptyMap();
+	/** While reload() runs: the map being built, which the register methods write to instead. */
+	private static Map<String, BackpackEntityEntry> _building = null;
 
-	/** Removes every registered entity (used before the config is re-read). */
-	public static synchronized void clear() { _entities.clear(); }
+	/** Removes every registered entity. */
+	public static synchronized void clear() {
+		if (_building != null) _building.clear();
+		else _entities = Collections.emptyMap();
+	}
+
+	/** Replaces all registrations at once: runs `registrations` (calls to registerEntity and
+	 *  registerBackpack) against an empty registry built on the side, then publishes the result.
+	 *  Readers keep seeing the old registry until it's complete. */
+	public static synchronized void reload(Runnable registrations) {
+		_building = new LinkedHashMap<>();
+		try {
+			registrations.run();
+			_entities = Collections.unmodifiableMap(_building);
+		} finally {
+			_building = null;
+		}
+	}
+
+	/** Applies a change to a copy of the current map and publishes it (or to the map being built). */
+	private static void modify(java.util.function.Consumer<Map<String, BackpackEntityEntry>> change) {
+		if (_building != null) { change.accept(_building); return; }
+		Map<String, BackpackEntityEntry> copy = new LinkedHashMap<>(_entities);
+		change.accept(copy);
+		_entities = Collections.unmodifiableMap(copy);
+	}
 
 	/** Registers an entity as possible backpack carrier, meaning
 	 *  it'll get constructed with an IBackpack capability. */
 	public static synchronized void registerEntity(String entityID, RenderOptions renderOptions) {
 		if (entityID == null) throw new NullPointerException("entityID must not be null");
-		if (_entities.containsKey(entityID))
+		Map<String, BackpackEntityEntry> current = (_building != null) ? _building : _entities;
+		if (current.containsKey(entityID))
 			throw new IllegalArgumentException("entityID '" + entityID + "' has already been registered");
-		_entities.put(entityID, new BackpackEntityEntry(entityID, renderOptions, new ArrayList<>()));
+		modify(map -> map.put(entityID, new BackpackEntityEntry(entityID, renderOptions, List.of())));
 	}
 
 	/** Registers a backpack to randomly spawn on the specified entity.
@@ -55,7 +86,7 @@ public final class BackpackRegistry {
 	                                                 String lootTable, ColorRange colorRange) {
 		if (entityID == null) throw new NullPointerException("entityID must not be null");
 		if (entryID == null) throw new NullPointerException("entryID must not be null");
-		BackpackEntityEntry entityEntry = _entities.get(entityID);
+		BackpackEntityEntry entityEntry = ((_building != null) ? _building : _entities).get(entityID);
 		if (entityEntry == null)
 			throw new IllegalStateException("entityID '" + entityID + "' has not been registered yet");
 		// The 1.12.2 lists allow several entries of the same kind for one mob,
@@ -67,7 +98,11 @@ public final class BackpackRegistry {
 			if (entityEntry._backpackEntries.stream().noneMatch(e -> e.id.equals(candidate))) break;
 			id = entryID + "_" + (++suffix);
 		}
-		entityEntry._backpackEntries.add(new BackpackEntry(id, backpack, chance, lootTable, colorRange));
+		// Entry lists are never changed once published: replace the entity's entry with a new one.
+		List<BackpackEntry> entries = new ArrayList<>(entityEntry._backpackEntries);
+		entries.add(new BackpackEntry(id, backpack, chance, lootTable, colorRange));
+		BackpackEntityEntry updated = new BackpackEntityEntry(entityID, entityEntry.renderOptions, List.copyOf(entries));
+		modify(map -> map.put(entityID, updated));
 	}
 
 	/** Returns if the specified entity should be able to wear backpacks.
@@ -84,10 +119,10 @@ public final class BackpackRegistry {
 		return (id != null) ? getEntityEntry(id.toString()) : null;
 	}
 
-	public static synchronized BackpackEntityEntry getEntityEntry(String entityID)
+	public static BackpackEntityEntry getEntityEntry(String entityID)
 		{ return _entities.get(entityID); }
 
-	public static synchronized List<BackpackEntityEntry> getEntityEntries()
+	public static List<BackpackEntityEntry> getEntityEntries()
 		{ return List.copyOf(_entities.values()); }
 
 	/** Returns the random spawn entries for this entity (empty if none). */

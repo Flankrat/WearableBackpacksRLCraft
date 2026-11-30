@@ -14,6 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -26,8 +27,10 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkHooks;
 import top.theillusivec4.curios.api.SlotContext;
+import top.theillusivec4.curios.api.type.capability.ICurio;
 import top.theillusivec4.curios.api.type.capability.ICurioItem;
 
 import net.mcft.copy.backpacks.WearableBackpacks;
@@ -94,6 +97,17 @@ public class ItemBackpack extends Item implements IBackpackType, DyeableLeatherI
 	@Override
 	public boolean canEquipFromUse(SlotContext slotContext, ItemStack stack) {
 		return false;
+	}
+
+	/** Keeps the backpack in the back slot on death whenever this mod keeps its contents on the player
+	 *  (keepInventory, see WorldUtils.shouldKeepItem). Curios decides on its own with its keepCurios
+	 *  setting otherwise, and with keepCurios OFF it would drop the backpack at the death spot while the
+	 *  contents stay on the player and drop at the respawn point. An item's own drop rule comes before
+	 *  keepCurios. Without keepInventory this mod places or drops the backpack before Curios looks. */
+	@Override
+	public ICurio.DropRule getDropRule(SlotContext slotContext, DamageSource source, int lootingLevel,
+	                                   boolean recentlyHit, ItemStack stack) {
+		return WorldUtils.shouldKeepItem(slotContext.entity()) ? ICurio.DropRule.ALWAYS_KEEP : ICurio.DropRule.DEFAULT;
 	}
 
 	// Item properties
@@ -201,7 +215,12 @@ public class ItemBackpack extends Item implements IBackpackType, DyeableLeatherI
 	@Override
 	public void onEquippedInteract(Player player, LivingEntity target, IBackpack backpack) {
 		if (player.level().isClientSide) return;
-		openContainer(player, backpack, p -> BackpackHelper.canInteractWithEquippedBackpack(p, target));
+		// The capability stays the same object when the backpack is swapped, so also check that it
+		// still holds the contents this screen opened; otherwise the screen would keep showing (and
+		// handing out) the old backpack's items after they were dropped.
+		IBackpackData opened = backpack.getData();
+		openContainer(player, backpack, p -> (backpack.getData() == opened)
+			&& BackpackHelper.canInteractWithEquippedBackpack(p, target));
 	}
 
 	/** Opens the backpack screen for a player. */
@@ -223,7 +242,9 @@ public class ItemBackpack extends Item implements IBackpackType, DyeableLeatherI
 	@Override
 	public void onDeath(LivingEntity entity, IBackpack backpack) {
 		if (!(backpack.getData() instanceof BackpackDataItems dataItems)) return;
-		WorldUtils.dropStacksFromEntity(entity, dataItems.getItemList(entity.level(), null), 4.0F);
+		// takeAllItems empties the slots, so the dropped stacks aren't shared with a screen still open
+		// on this backpack; unrolled loot is rolled where the entity is, not at (0,0,0).
+		WorldUtils.dropStacksFromEntity(entity, dataItems.takeAllItems(entity.level(), entity.position()), 4.0F);
 	}
 
 	@Override
@@ -237,8 +258,9 @@ public class ItemBackpack extends Item implements IBackpackType, DyeableLeatherI
 	@Override
 	public void onBlockBreak(BlockEntity blockEntity, IBackpack backpack) {
 		if (!(backpack.getData() instanceof BackpackDataItems dataItems)) return;
+		// Same as onDeath: take the stacks out of the slots, and roll unrolled loot at the block.
 		WorldUtils.dropStacksFromBlock(blockEntity.getLevel(), blockEntity.getBlockPos(),
-			dataItems.getItemList(blockEntity.getLevel(), null));
+			dataItems.takeAllItems(blockEntity.getLevel(), Vec3.atCenterOf(blockEntity.getBlockPos())));
 	}
 
 	@Override

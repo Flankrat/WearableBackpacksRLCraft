@@ -98,7 +98,12 @@ public class BackpackCapability implements IBackpack {
 	@Override
 	public IBackpackData getData() { return data; }
 	@Override
-	public void setData(IBackpackData value) { data = value; }
+	public void setData(IBackpackData value) {
+		data = value;
+		// Contents that were in a placed backpack stop reporting to that (now gone) block entity:
+		// worn contents are saved with the entity every time.
+		if (value instanceof BackpackDataItems dataItems) dataItems.setChangeListener(null);
+	}
 
 	@Override
 	public int getPlayersUsing() { return playersUsing; }

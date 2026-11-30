@@ -14,6 +14,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.common.util.LazyOptional;
@@ -79,7 +80,8 @@ public class TileEntityBackpack extends BlockEntity implements IBackpack {
 			backpack._stack = ItemStack.EMPTY;
 			backpack._data = null;
 			level.removeBlock(pos, false);
-		}
+		} else if (!playerNearby && (backpack._despawnTimer % 20 == 0))
+			backpack.setChanged(); // save the timer's progress about once a second, not every tick
 	}
 
 	/** Updates the player count on clients (sent by setPlayersUsing as a block event). */
@@ -111,6 +113,7 @@ public class TileEntityBackpack extends BlockEntity implements IBackpack {
 		_data = (type != null) ? type.createBackpackData(_stack) : null;
 		Tag dataTag = compound.get(TAG_DATA);
 		if ((_data != null) && (dataTag != null)) _data.deserializeNBT(dataTag);
+		listenForChanges(_data);
 
 		_despawnTimer = compound.contains(TAG_DESPAWN_TIMER) ? compound.getInt(TAG_DESPAWN_TIMER) : -1;
 	}
@@ -167,10 +170,18 @@ public class TileEntityBackpack extends BlockEntity implements IBackpack {
 	@Override
 	public void setData(IBackpackData value) {
 		_data = value;
+		listenForChanges(value);
 		// The item handler belongs to the old data; hand out a new one next time.
 		_itemHandler.invalidate();
 		_itemHandler = LazyOptional.empty();
 		setChanged();
+	}
+
+	/** Makes every change to the contents mark this block entity as changed. Minecraft only saves
+	 *  a chunk again once something in it is marked changed, so without this, items moved in a
+	 *  placed backpack (screen, shift-click, hoppers) could be lost or duplicated by a crash. */
+	private void listenForChanges(IBackpackData data) {
+		if (data instanceof BackpackDataItems dataItems) dataItems.setChangeListener(this::setChanged);
 	}
 
 	@Override
@@ -180,7 +191,7 @@ public class TileEntityBackpack extends BlockEntity implements IBackpack {
 		if ((level != null) && ((value > 0) != (_playersUsing > 0)))
 			level.blockEvent(worldPosition, getBlockState().getBlock(), 0, (value > 0) ? 1 : 0);
 		_playersUsing = value;
-		_despawnTimer = -1;
+		if (_despawnTimer >= 0) { _despawnTimer = -1; setChanged(); } // opened: it no longer despawns, save that
 	}
 
 	@Override
@@ -198,7 +209,8 @@ public class TileEntityBackpack extends BlockEntity implements IBackpack {
 		if ((capability == ForgeCapabilities.ITEM_HANDLER) && ModConfig.enableMachineInteraction()
 		    && (_data instanceof BackpackDataItems dataItems) && (level != null)) {
 			if (!_itemHandler.isPresent()) {
-				IItemHandler handler = dataItems.getItems(level, null);
+				// Loot rolled by a hopper's first pull happens at the backpack, not at (0,0,0).
+				IItemHandler handler = dataItems.getItems(level, null, Vec3.atCenterOf(worldPosition));
 				_itemHandler = LazyOptional.of(() -> handler);
 			}
 			return _itemHandler.cast();
