@@ -20,6 +20,8 @@
   "config.wearablebackpacks.entity.spawnNaturally.tooltip": "Controls whether mobs spawned naturally can randomly be wearing backpacks",
   "config.wearablebackpacks.general.dropAsBlockOnDeath": "Drop as Block on Death",
   "config.wearablebackpacks.general.dropAsBlockOnDeath.tooltip": "Controls whether backpacks place themselves down upon death, instead of scattering their contents.",
+  "config.wearablebackpacks.general.voidBehavior": "Backpack Over the Void",
+  "config.wearablebackpacks.general.voidBehavior.tooltip": "What a backpack placed on death does with nothing below it to land on: FLOAT stays where its owner died, BOTTOM sits on the lowest block layer of the world (right on top of the void), FALL falls into the void and is lost.",
   "config.wearablebackpacks.general.enableEquippedInteraction": "Enable Equipped Interaction",
   "config.wearablebackpacks.general.enableEquippedInteraction.tooltip": "Controls whether players can access equipped backpacks on other players (and entities).",
   "config.wearablebackpacks.general.enableMachineInteraction": "Enable Machine Interaction",

@@ -260,13 +260,21 @@ public final class CommonEvents {
 					// Attempt to place and unequip the backpack at
 					// this coordinate. If successful, we're done here.
 					// In the air, it first falls down to where it would land (see landingSpot).
+					// With nothing to land on (the void), the "voidBehavior" config decides.
 					BlockPos landing = landingSpot(level, pos);
-					if (!landing.equals(pos) && BackpackHelper.placeBackpack(level, landing, backpack.getStack(), entity, true)) {
+					ModConfig.VoidBehavior overVoid = (landing == null) ? ModConfig.voidBehavior() : null;
+					if (overVoid == ModConfig.VoidBehavior.BOTTOM)
+						landing = new BlockPos(pos.getX(), level.getMinBuildHeight(), pos.getZ()); // on top of the void
+					if ((landing != null) && !landing.equals(pos)
+					    && BackpackHelper.placeBackpack(level, landing, backpack.getStack(), entity, true)) {
 						if (level.getBlockEntity(landing) instanceof TileEntityBackpack placed)
 							placed.setPlacedOnDeath(mayDespawn);
 						return;
 					}
-					if (BackpackHelper.placeBackpack(level, pos, backpack.getStack(), entity, true)) {
+					// FALL: don't place it here. If no spot nearby has ground either, the contents
+					// and the backpack drop as items below, and fall into the void.
+					if ((overVoid != ModConfig.VoidBehavior.FALL)
+					    && BackpackHelper.placeBackpack(level, pos, backpack.getStack(), entity, true)) {
 						if (level.getBlockEntity(pos) instanceof TileEntityBackpack placed)
 							placed.setPlacedOnDeath(mayDespawn);
 						return;
@@ -293,19 +301,20 @@ public final class CommonEvents {
 	/** Where a backpack placed at `pos` would come to rest if it fell: through air and other
 	 *  replaceable blocks without fluid (tall grass, snow layers...) down to the first solid block.
 	 *  If it reaches a fluid on the way, it stops in that top fluid block, floating at the surface
-	 *  (a waterlogged backpack in water). Returns `pos` itself if it's in a fluid already, sits on
-	 *  something solid, or has nothing below it to land on (the void), so then it stays where its
-	 *  owner died, as in 1.12.2. */
+	 *  (a waterlogged backpack in water). Returns `pos` itself if it's in a fluid already or sits on
+	 *  something solid, and null if there's nothing below it down to the bottom of the world (the
+	 *  void; the "voidBehavior" config then decides what happens). */
 	private static BlockPos landingSpot(Level level, BlockPos pos) {
 		if (!level.getFluidState(pos).isEmpty()) return pos; // died in water or lava: 1.12.2 placement
 		BlockPos current = pos;
-		while (current.getY() - 1 > level.getMinBuildHeight()) {
+		// The lowest layer of the world counts too (bedrock at the bottom of the Overworld is ground).
+		while (current.getY() - 1 >= level.getMinBuildHeight()) {
 			BlockPos below = current.below();
 			if (!level.getFluidState(below).isEmpty()) return below; // hit the surface of a fluid: float there
 			if (!level.getBlockState(below).canBeReplaced()) return current; // landed on solid ground
 			current = below; // still falling
 		}
-		return pos; // nothing to land on
+		return null; // nothing to land on
 	}
 
 	/** A spot near a dying entity to try placing its backpack at. */

@@ -32,6 +32,7 @@ public final class ModConfig {
 	private static final ForgeConfigSpec.BooleanValue ENABLE_SELF_INTERACTION;
 	private static final ForgeConfigSpec.BooleanValue ENABLE_MACHINE_INTERACTION;
 	private static final ForgeConfigSpec.BooleanValue DROP_AS_BLOCK_ON_DEATH;
+	private static final ForgeConfigSpec.EnumValue<VoidBehavior> VOID_BEHAVIOR;
 	private static final ForgeConfigSpec.BooleanValue IGNORE_CANCELLATION;
 	private static final ForgeConfigSpec.IntValue BACKPACK_SIZE_COLUMN;
 	private static final ForgeConfigSpec.IntValue BACKPACK_SIZE_ROW;
@@ -65,6 +66,13 @@ public final class ModConfig {
 			.comment("If enabled, places equipped backpacks as a block on death, instead of scattering the items all around.")
 			.translation("config.wearablebackpacks.general.dropAsBlockOnDeath")
 			.define("dropAsBlockOnDeath", true);
+		VOID_BEHAVIOR = b
+			.comment("What a backpack placed on death does if there's nothing below it to land on (the void, like in the End).",
+			         "FLOAT: it stays where its owner died (like 1.12.2).",
+			         "BOTTOM: it falls to the lowest block layer of the world and sits there, right on top of the void.",
+			         "FALL: it falls into the void, and the backpack and its contents are lost.")
+			.translation("config.wearablebackpacks.general.voidBehavior")
+			.defineEnum("voidBehavior", VoidBehavior.FLOAT);
 		IGNORE_CANCELLATION = b
 			.comment("Should backpack placement and breaking attempt to ignore event cancellation? (Patches Lycanite's boss arena voiding backpacks)")
 			.translation("config.wearablebackpacks.general.ignoreCancellation")
@@ -171,6 +179,17 @@ public final class ModConfig {
 	public static boolean enableSelfInteraction() { return get(SERVER_SPEC, ENABLE_SELF_INTERACTION); }
 	public static boolean enableMachineInteraction() { return get(SERVER_SPEC, ENABLE_MACHINE_INTERACTION); }
 	public static boolean dropAsBlockOnDeath() { return get(SERVER_SPEC, DROP_AS_BLOCK_ON_DEATH); }
+	public static VoidBehavior voidBehavior() { return get(SERVER_SPEC, VOID_BEHAVIOR); }
+
+	/** What a backpack placed on death does with nothing below it to land on (see "voidBehavior"). */
+	public enum VoidBehavior {
+		/** Stays where its owner died (1.12.2). */
+		FLOAT,
+		/** Sits on the lowest block layer of the world, right on top of the void. */
+		BOTTOM,
+		/** Isn't placed: it drops as items like without "dropAsBlockOnDeath", which fall into the void. */
+		FALL
+	}
 	public static boolean ignoreCancellation() { return get(SERVER_SPEC, IGNORE_CANCELLATION); }
 	public static boolean spawnNaturally() { return get(SERVER_SPEC, SPAWN_NATURALLY); }
 	public static boolean spawnFromSpawners() { return get(SERVER_SPEC, SPAWN_FROM_SPAWNERS); }
